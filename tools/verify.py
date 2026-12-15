@@ -27,8 +27,8 @@ PR_BODY_SECTIONS = {
     "## Where to look": "the Where to look section (review-guide skill)",
 }
 # PRs a script or dependency bot opens to copy or bump files reviewed elsewhere skip the PR-body
-# check. Branches and logins are matched exactly. This is a reminder that catches a forgotten step,
-# not a security boundary: anyone can name a branch bump-statusui or push to a bot's PR.
+# check. This is a reminder that catches a forgotten step, not a security boundary: anyone can
+# name a branch bump-statusui or push to a bot's PR.
 AUTOMATED_BRANCHES = {"house-style/sync", "bump-statusui"}
 DEPENDENCY_BOTS = {"dependabot[bot]", "renovate[bot]"}
 

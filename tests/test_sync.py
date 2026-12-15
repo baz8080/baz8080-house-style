@@ -170,23 +170,18 @@ class VerifyTest(unittest.TestCase):
         result = run_verify(self.target, "--pr-body", env={"PR_BODY": GOOD_PR_BODY})
         self.assertEqual(result.returncode, 0, result.stdout)
 
-    def test_automated_prs_skip_the_body_check(self):
-        for branch, author in [
-            ("house-style/sync", "baz8080"),
-            ("bump-statusui", "baz8080"),
-            ("deps", "dependabot[bot]"),
-        ]:
-            with self.subTest(branch=branch):
+    def test_only_automated_prs_skip_the_body_check(self):
+        cases = [
+            ("house-style/sync", "baz8080", 0),
+            ("bump-statusui", "baz8080", 0),
+            ("deps", "dependabot[bot]", 0),
+            ("feature", "claude[bot]", 1),
+            ("house-style/my-change", "baz8080", 1),
+        ]
+        for branch, author, expected in cases:
+            with self.subTest(branch=branch, author=author):
                 env = {"PR_BODY": "", "PR_BRANCH": branch, "PR_AUTHOR": author}
-                self.assertEqual(run_verify(self.target, "--pr-body", env=env).returncode, 0)
-
-    def test_other_bots_are_checked(self):
-        env = {"PR_BODY": "", "PR_BRANCH": "feature", "PR_AUTHOR": "claude[bot]"}
-        self.assertEqual(run_verify(self.target, "--pr-body", env=env).returncode, 1)
-
-    def test_a_branch_merely_named_like_a_sync_branch_is_checked(self):
-        env = {"PR_BODY": "", "PR_BRANCH": "house-style/my-change", "PR_AUTHOR": "baz8080"}
-        self.assertEqual(run_verify(self.target, "--pr-body", env=env).returncode, 1)
+                self.assertEqual(run_verify(self.target, "--pr-body", env=env).returncode, expected)
 
     def test_a_pr_body_without_where_to_look_or_simplify_fails(self):
         body = GOOD_PR_BODY.split("## Where to look")[0].replace("**Simplify:**", "")

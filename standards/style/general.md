@@ -1,9 +1,9 @@
 # How code reads: rules for every language
 
 The aim is code that reads as though a careful person wrote it, reached in small PRs that each
-provably change only what they say. These rules hold in every repo and every language. The
-language pages (`python.md`, `kotlin.md`, `javascript.md`, `html-css.md`) add what is particular
-to each, and the repo's own `docs/code-style.md` adds what is particular to that repo.
+provably change only what they say. These rules hold in every repo and every language. A page
+for each of the repo's languages (listed in `.house/CLAUDE.md`) adds what is particular to that
+language, and the repo's own `docs/code-style.md` adds what is particular to that repo.
 
 A repo page may add rules. It may change a rule here only by naming its number and giving the
 reason, as an owner's rule ("Owner's rule: coordinates may be `x`, `y` and `z`"). A change that
@@ -73,6 +73,7 @@ reason the obvious approach was rejected, or a trap that would otherwise be refa
 - The repo's style check, which reads only the lines a branch adds or changes and refuses
   one-letter names and comments naming a person and a date. It exits 1 on findings and 2 when it
   could not look. Base: the merge's first parent in a PR's CI run, else the merge-base with the
-  newer of `main` and `origin/main`.
+  newer of `main` and `origin/main`. Each repo still has its own check, and one may refuse a name
+  rule 1 allows (`k`, `x`, `y`). Then widen the check's allowlist, with a test, in that PR.
 - Review: `/simplify` against these pages in every review round (see `workflow/pull-requests.md`).
   It catches what the check cannot: two-letter codes, function length, a missed shared helper.

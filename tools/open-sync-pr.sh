@@ -6,7 +6,7 @@ set -euo pipefail
 target_repo="$1"
 hub_commit="$2"
 hub_dir="$3"
-branch="house-style/sync"
+branch="house-style/sync"  # verify.py AUTOMATED_BRANCHES skips its PR-body check
 
 if [ -z "$(git status --porcelain)" ]; then
   echo "$target_repo is up to date"
