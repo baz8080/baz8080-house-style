@@ -49,7 +49,7 @@ def read_hub(relative_path):
 
 def house_claude_md(name, settings):
     languages = settings["languages"]
-    imports = ["@style/general.md", "@style/writing.md"]
+    imports = ["@style/general.md", "@style/practice.md", "@style/writing.md"]
     imports += [f"@style/{language}.md" for language in LANGUAGES if language in languages]
     imports.append("@workflow/pull-requests.md")
     template = read_hub("templates/house-CLAUDE.md")
@@ -76,6 +76,7 @@ def managed_files(name, settings, *, has_node):
         ".house/README.md": read_hub("templates/house-README.md").format(hub=HUB_REPO),
         ".house/verify.py": read_hub("tools/verify.py"),
         ".house/style/general.md": read_hub("standards/style/general.md"),
+        ".house/style/practice.md": read_hub("standards/style/practice.md"),
         ".house/style/writing.md": read_hub("standards/style/writing.md"),
         ".house/workflow/pull-requests.md": read_hub("standards/workflow/pull-requests.md"),
         ".github/workflows/house.yml": read_hub("templates/house.yml"),
