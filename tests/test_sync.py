@@ -36,6 +36,9 @@ def write_pyproject(target, ruff_section):
 
 
 def run_verify(target, *args, env=None):
+    """Run verify.py with the PR settings given in env and none inherited from this shell."""
+    inherited = {key: value for key, value in os.environ.items() if not key.startswith("PR_")}
+    env = inherited | (env or {})
     return subprocess.run(
         [sys.executable, str(target / ".house" / "verify.py"), *args],
         capture_output=True,
@@ -164,7 +167,7 @@ class VerifyTest(unittest.TestCase):
         self.assertEqual(run_verify(self.target).returncode, 2)
 
     def test_a_full_pr_body_passes(self):
-        result = run_verify(self.target, "--pr-body", env={**os.environ, "PR_BODY": GOOD_PR_BODY})
+        result = run_verify(self.target, "--pr-body", env={"PR_BODY": GOOD_PR_BODY})
         self.assertEqual(result.returncode, 0, result.stdout)
 
     def test_automated_prs_skip_the_body_check(self):
@@ -174,16 +177,20 @@ class VerifyTest(unittest.TestCase):
             ("deps", "dependabot[bot]"),
         ]:
             with self.subTest(branch=branch):
-                env = {**os.environ, "PR_BODY": "", "PR_BRANCH": branch, "PR_AUTHOR": author}
+                env = {"PR_BODY": "", "PR_BRANCH": branch, "PR_AUTHOR": author}
                 self.assertEqual(run_verify(self.target, "--pr-body", env=env).returncode, 0)
 
+    def test_other_bots_are_checked(self):
+        env = {"PR_BODY": "", "PR_BRANCH": "feature", "PR_AUTHOR": "claude[bot]"}
+        self.assertEqual(run_verify(self.target, "--pr-body", env=env).returncode, 1)
+
     def test_a_branch_merely_named_like_a_sync_branch_is_checked(self):
-        env = {**os.environ, "PR_BODY": "", "PR_BRANCH": "house-style/my-change", "PR_AUTHOR": "baz8080"}
+        env = {"PR_BODY": "", "PR_BRANCH": "house-style/my-change", "PR_AUTHOR": "baz8080"}
         self.assertEqual(run_verify(self.target, "--pr-body", env=env).returncode, 1)
 
     def test_a_pr_body_without_where_to_look_or_simplify_fails(self):
         body = GOOD_PR_BODY.split("## Where to look")[0].replace("**Simplify:**", "")
-        result = run_verify(self.target, "--pr-body", env={**os.environ, "PR_BODY": body})
+        result = run_verify(self.target, "--pr-body", env={"PR_BODY": body})
         self.assertEqual(result.returncode, 1)
         self.assertIn("Where to look", result.stdout)
         self.assertIn("/simplify", result.stdout)

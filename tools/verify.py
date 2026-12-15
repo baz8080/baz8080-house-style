@@ -26,9 +26,11 @@ PR_BODY_SECTIONS = {
     "**Simplify:**": "what /simplify found and fixed",
     "## Where to look": "the Where to look section (review-guide skill)",
 }
-# PRs a script opens to copy or bump files that were reviewed where they came from. Matched
-# exactly, so a hand-made branch cannot skip the check by its prefix.
+# PRs a script or dependency bot opens to copy or bump files reviewed elsewhere skip the PR-body
+# check. Branches and logins are matched exactly. This is a reminder that catches a forgotten step,
+# not a security boundary: anyone can name a branch bump-statusui or push to a bot's PR.
 AUTOMATED_BRANCHES = {"house-style/sync", "bump-statusui"}
+DEPENDENCY_BOTS = {"dependabot[bot]", "renovate[bot]"}
 
 
 def managed_file_findings(lock):
@@ -76,7 +78,7 @@ def ruff_findings():
 
 
 def is_automated_pr(branch, author):
-    return branch in AUTOMATED_BRANCHES or author.endswith("[bot]")
+    return branch in AUTOMATED_BRANCHES or author in DEPENDENCY_BOTS
 
 
 def pr_body_findings(body):
