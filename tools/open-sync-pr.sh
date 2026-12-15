@@ -22,6 +22,7 @@ git push -f origin "$branch"
 
 changes=$(git -C "$hub_dir" log --format='- %s' -n 20 -- standards skills templates tools/verify.py)
 body=$(cat <<BODY
+<!-- house-style: automated PR, files reviewed elsewhere -->
 Copies the house style from baz8080/baz8080-house-style at ${hub_commit:0:7}. Every file here
 was reviewed in that repo, so this PR needs no review rounds of its own: merge it when CI passes.
 

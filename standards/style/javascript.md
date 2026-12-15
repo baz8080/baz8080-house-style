@@ -5,6 +5,9 @@ TypeScript alike.
 
 ## Tools
 
+These apply where the repo has a Node toolchain (`package.json`). Script inside a repo with no Node
+toolchain, such as a page's inline `<script>`, follows the rules below without the tooling.
+
 - **Prettier** owns layout. The repo's `.prettierrc.json` is written by the house-style repo
   (print width and shared options); a repo that needs an extra option has it recorded, with the
   reason, in the house style's list of repos. Don't edit `.prettierrc.json` in the repo.

@@ -3,6 +3,10 @@
 Do this once per repo, as one PR made by hand, in a Claude Code session opened on that repo alone.
 After it merges, the rollout workflow keeps the repo in step and no repo needs touching by hand.
 
+This PR is the agreed exception to "one kind of change per PR" (`general.md`): it holds several
+kinds, so each kind is its own commit (sync, config, format only, lint fixes, docs), and the PR
+says so. Reviewers read it commit by commit.
+
 ## Steps
 
 1. Clone this repo beside the target, then write the house files:
@@ -14,8 +18,8 @@ After it merges, the rollout workflow keeps the repo in step and no repo needs t
    - `uv run ruff check --fix` for the auto-fixable rules, then fix the rest by hand. `B905`
      (`zip()` without `strict=`) changes behaviour when lengths differ: decide each one, don't
      add `strict=True` blind.
-3. **Prettier** (JS repos): the sync wrote `.prettierrc.json`. Run `npm run format`; if anything
-   changes, that is its own formatting commit.
+3. **Prettier** (JS repos with a `package.json`): the sync wrote `.prettierrc.json`. Run
+   `npm run format`; if anything changes, that is its own formatting commit.
 4. **CLAUDE.md**: the sync put the house-style block under the title. Delete the sections the
    house pages now hold (comments, punctuation, review and draft/ready rules), leaving only
    what is particular to this repo. Point at `.house/` where a section used to explain a shared

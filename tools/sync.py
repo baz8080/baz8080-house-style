@@ -8,9 +8,10 @@ repos.toml lists the repos and their languages (see repos.example.toml). It is k
 this repo so the list can stay private.
 
 Writes .house/ (style pages, workflow, configs, verify.py, lock.json), the shared skills under
-.claude/skills/, the house CI workflow, a shared .prettierrc.json for JavaScript repos, and the
-managed import block in CLAUDE.md. Files a language no longer needs are removed. lock.json only
-changes when a managed file does, so a hub commit that changes nothing here opens no PR.
+.claude/skills/, the house CI workflow, a shared .prettierrc.json for JavaScript repos with a
+package.json, and the managed import block in CLAUDE.md. Files a language no longer needs are
+removed. lock.json only changes when a managed file does, so a hub commit that changes nothing here
+opens no PR.
 """
 
 import argparse
@@ -67,7 +68,7 @@ def prettier_config(settings):
     return json.dumps(config, indent=2) + "\n"
 
 
-def managed_files(name, settings):
+def managed_files(name, settings, *, has_node):
     """Every file the hub owns in this repo, as {path in the repo: contents}."""
     languages = settings["languages"]
     files = {
@@ -83,7 +84,7 @@ def managed_files(name, settings):
         files[f".house/style/{language}.md"] = read_hub(f"standards/style/{language}.md")
     if "python" in languages:
         files[".house/ruff.toml"] = read_hub("standards/config/ruff.toml")
-    if "javascript" in languages:
+    if "javascript" in languages and has_node:
         files[".prettierrc.json"] = prettier_config(settings)
     for skill in SKILLS:
         files[f".claude/skills/{skill}/SKILL.md"] = read_hub(f"skills/{skill}/SKILL.md")
@@ -112,9 +113,18 @@ def hub_commit():
     return result.stdout.strip() or "uncommitted"
 
 
+def has_package_json(target):
+    """Whether the repo has a package.json at its root or one folder down.
+
+    .prettierrc.json goes only to a JavaScript repo that has one: without Node, nothing runs
+    Prettier, and the file would only suggest it does.
+    """
+    return (target / "package.json").exists() or any(target.glob("*/package.json"))
+
+
 def plan_changes(name, settings, target, commit):
     """What sync would write and delete in the target, as (writes, deletes)."""
-    files = managed_files(name, settings)
+    files = managed_files(name, settings, has_node=has_package_json(target))
     lock_path = target / LOCK
     old_lock = json.loads(lock_path.read_text()) if lock_path.exists() else {"files": {}}
 

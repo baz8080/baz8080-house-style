@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: pipx run ruff format --check
       - run: pipx run ruff check
       - run: python3 -m unittest discover -s tests -t .

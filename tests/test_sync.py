@@ -35,7 +35,16 @@ def write_pyproject(target, ruff_section):
     (target / "pyproject.toml").write_text(f'[project]\nname = "demo"\n\n{ruff_section}')
 
 
+def verify_marker():
+    """The marker as open-sync-pr.sh writes it, so the two can't drift apart unnoticed."""
+    script = (HUB / "tools" / "open-sync-pr.sh").read_text()
+    return next(line for line in script.splitlines() if line.startswith("<!-- house-style:"))
+
+
 def run_verify(target, *args, env=None):
+    """Run verify.py with the PR settings given in env and none inherited from this shell."""
+    inherited = {key: value for key, value in os.environ.items() if not key.startswith("PR_")}
+    env = inherited | (env or {})
     return subprocess.run(
         [sys.executable, str(target / ".house" / "verify.py"), *args],
         capture_output=True,
@@ -75,6 +84,7 @@ class SyncTest(unittest.TestCase):
         self.assertIn("`uv run check`", house_claude)
 
     def test_prettier_extras_are_merged_into_the_shared_config(self):
+        (self.target / "package.json").write_text("{}")
         self.sync(JS_REPO)
         config = json.loads((self.target / ".prettierrc.json").read_text())
         self.assertEqual(config["printWidth"], 120)
@@ -85,8 +95,19 @@ class SyncTest(unittest.TestCase):
         writes, deletes = sync.plan_changes("demo", PYTHON_REPO, self.target, "def5678")
         self.assertEqual((writes, deletes), ({}, []))
 
+    def test_prettier_config_only_with_a_package_json(self):
+        self.sync(JS_REPO)
+        self.assertTrue((self.target / ".house/style/javascript.md").exists())
+        self.assertFalse((self.target / ".prettierrc.json").exists())
+        (self.target / "web").mkdir()
+        (self.target / "web/package.json").write_text("{}")
+        self.sync(JS_REPO)
+        self.assertTrue((self.target / ".prettierrc.json").exists())
+
     def test_dropping_a_language_deletes_its_files(self):
+        (self.target / "package.json").write_text("{}")
         self.sync({**PYTHON_REPO, "languages": ["python", "javascript"]})
+        self.assertTrue((self.target / ".prettierrc.json").exists())
         self.sync(PYTHON_REPO)
         self.assertFalse((self.target / ".house/style/javascript.md").exists())
         self.assertFalse((self.target / ".prettierrc.json").exists())
@@ -107,7 +128,7 @@ class SyncTest(unittest.TestCase):
     def test_every_repo_in_the_example_renders(self):
         for name, settings in sync.load_repos(HUB / "repos.example.toml").items():
             with self.subTest(repo=name):
-                files = sync.managed_files(name, settings)
+                files = sync.managed_files(name, settings, has_node=True)
                 self.assertIn(".house/verify.py", files)
 
 
@@ -143,12 +164,35 @@ class VerifyTest(unittest.TestCase):
     def test_ruff_settings_owned_by_the_hub_fail(self):
         write_pyproject(
             self.target,
-            '[tool.ruff]\nextend = ".house/ruff.toml"\nline-length = 120\n\n[tool.ruff.lint]\nselect = ["E"]\n',
+            '[tool.ruff]\nextend = ".house/ruff.toml"\nline-length = 120\n\n[tool.ruff.lint]\nselect = ["E"]\n'
+            'extend-ignore = ["B905"]\n',
         )
         result = run_verify(self.target)
         self.assertEqual(result.returncode, 1)
         self.assertIn("ruff line-length", result.stdout)
         self.assertIn("ruff lint.select", result.stdout)
+        self.assertIn("ruff lint.extend-ignore", result.stdout)
+
+    def test_dot_ruff_toml_wins_as_it_does_for_ruff(self):
+        (self.target / ".ruff.toml").write_text("line-length = 80\n")
+        (self.target / "ruff.toml").write_text('extend = ".house/ruff.toml"\n')
+        result = run_verify(self.target)
+        self.assertIn(".ruff.toml: ruff must have extend", result.stdout)
+
+    def test_unreadable_house_files_cannot_be_checked(self):
+        cases = [
+            (".house/lock.json", b'{"files": {}, "languages": []}'),
+            (".house/lock.json", b'{"hub": "x", "files": []}'),
+            (".house/lock.json", b"[]"),
+            ("CLAUDE.md", b"\xff\xfe not utf-8"),
+            ("pyproject.toml", b"[tool.ruff\n"),
+        ]
+        for path, contents in cases:
+            with self.subTest(path=path, contents=contents):
+                original = (self.target / path).read_bytes()
+                (self.target / path).write_bytes(contents)
+                self.assertEqual(run_verify(self.target).returncode, 2)
+                (self.target / path).write_bytes(original)
 
     def test_excludes_are_the_repo_own_business(self):
         write_pyproject(self.target, '[tool.ruff]\nextend = ".house/ruff.toml"\nextend-exclude = ["art"]\n')
@@ -164,12 +208,25 @@ class VerifyTest(unittest.TestCase):
         self.assertEqual(run_verify(self.target).returncode, 2)
 
     def test_a_full_pr_body_passes(self):
-        result = run_verify(self.target, "--pr-body", env={**os.environ, "PR_BODY": GOOD_PR_BODY})
+        result = run_verify(self.target, "--pr-body", env={"PR_BODY": GOOD_PR_BODY})
         self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_only_automated_prs_skip_the_body_check(self):
+        cases = [
+            (verify_marker(), "house-style/sync", "baz8080", 0),
+            ("", "bump-statusui", "baz8080", 0),
+            ("", "deps", "dependabot[bot]", 0),
+            ("", "feature", "claude[bot]", 1),
+            ("", "house-style/sync", "baz8080", 1),
+        ]
+        for body, branch, author, expected in cases:
+            with self.subTest(branch=branch, author=author, marked=bool(body)):
+                env = {"PR_BODY": body, "PR_BRANCH": branch, "PR_AUTHOR": author}
+                self.assertEqual(run_verify(self.target, "--pr-body", env=env).returncode, expected)
 
     def test_a_pr_body_without_where_to_look_or_simplify_fails(self):
         body = GOOD_PR_BODY.split("## Where to look")[0].replace("**Simplify:**", "")
-        result = run_verify(self.target, "--pr-body", env={**os.environ, "PR_BODY": body})
+        result = run_verify(self.target, "--pr-body", env={"PR_BODY": body})
         self.assertEqual(result.returncode, 1)
         self.assertIn("Where to look", result.stdout)
         self.assertIn("/simplify", result.stdout)
