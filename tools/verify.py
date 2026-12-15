@@ -26,6 +26,9 @@ PR_BODY_SECTIONS = {
     "**Simplify:**": "what /simplify found and fixed",
     "## Where to look": "the Where to look section (review-guide skill)",
 }
+# PRs a script opens to copy or bump files that were reviewed where they came from. Matched
+# exactly, so a hand-made branch cannot skip the check by its prefix.
+AUTOMATED_BRANCHES = {"house-style/sync", "bump-statusui"}
 
 
 def managed_file_findings(lock):
@@ -72,6 +75,10 @@ def ruff_findings():
     return findings
 
 
+def is_automated_pr(branch, author):
+    return branch in AUTOMATED_BRANCHES or author.endswith("[bot]")
+
+
 def pr_body_findings(body):
     return [
         f"PR description is missing {what} ({marker})"
@@ -91,6 +98,9 @@ def report(findings, advice):
 
 def main():
     if "--pr-body" in sys.argv[1:]:
+        if is_automated_pr(os.environ.get("PR_BRANCH", ""), os.environ.get("PR_AUTHOR", "")):
+            print("automated PR: no review summary needed")
+            return 0
         body = os.environ.get("PR_BODY")
         if body is None:
             print("PR_BODY is not set")

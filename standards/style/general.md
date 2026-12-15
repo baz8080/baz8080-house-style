@@ -61,7 +61,8 @@ reason the obvious approach was rejected, or a trap that would otherwise be refa
 - One kind of change per PR: format only, move only, rename only, or behaviour. Never mix a move
   with an edit.
 - A move or rename PR says how it was proved safe: an AST comparison before and after (with
-  names blanked for a rename, per statement for a move), then the affected test suites.
+  names blanked for a rename, per statement for a move), then the affected test suites, with any
+  data checkout the repo's CLAUDE.md says they need.
 - Formatting-only commits go in `.git-blame-ignore-revs`. Run
   `git config blame.ignoreRevsFile .git-blame-ignore-revs` once per clone so `git blame` skips them.
 
