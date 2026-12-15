@@ -23,8 +23,8 @@ The PR stays a draft until the last step.
 4. **Round two**, if `review-effort` calls for one: the lower level it names, `/code-review` and
    `/simplify` again on the fixes. Stop after round two even if more was raised; list what's left.
 5. **Where to look.** Load the `review-guide` skill and write the section against the head commit.
-6. **Write the description.** Update the PR body with `gh pr edit`, keeping everything else as it
-   was and replacing any earlier copies of these two sections:
+6. **Write the description.** Update the PR body, keeping everything else as it was and replacing
+   any earlier copies of these two sections:
 
    ```
    ## Review summary
@@ -37,8 +37,13 @@ The PR stays a draft until the last step.
    ...
    ```
 
-7. **Mark ready** (`gh pr ready`) unless Barry asked to keep it as a draft. This starts the one CI
-   run that counts, including the house check that these sections are present.
+7. **Mark ready** unless Barry asked to keep it as a draft. This starts the one CI run that
+   counts, including the house check that these sections are present.
+
+For steps 6 and 7, use whatever reaches GitHub in this session. Locally that is `gh pr edit` and
+`gh pr ready`. In a cloud session `gh`'s GraphQL calls can be refused: use the session's GitHub
+tools, or the REST API (`PATCH /repos/OWNER/REPO/pulls/N` with a `body` for the description).
+
 8. **Reply to Barry** with the review summary and the Read closely list only.
 
 ## When not to run all of it
