@@ -90,6 +90,28 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(config["printWidth"], 120)
         self.assertEqual(config["quoteProps"], "preserve")
 
+    def test_dependabot_watches_actions_and_the_repo_package_managers(self):
+        (self.target / "uv.lock").write_text("")
+        self.sync(PYTHON_REPO)
+        config = (self.target / ".github/dependabot.yml").read_text()
+        self.assertIn('package-ecosystem: "github-actions"', config)
+        self.assertIn('package-ecosystem: "uv"', config)
+        self.assertNotIn('package-ecosystem: "npm"', config)
+
+    def test_dependabot_extras_come_from_the_repo_list(self):
+        (self.target / "package.json").write_text("{}")
+        extras = {
+            "directories": [{"ecosystem": "npm", "directory": "/tools/wrangler"}],
+            "ignore": [{"ecosystem": "npm", "dependency-name": "@types/node", "update-types": ["major"]}],
+        }
+        self.sync({**JS_REPO, "dependabot": extras})
+        config = (self.target / ".github/dependabot.yml").read_text()
+        self.assertIn('directory: "/tools/wrangler"', config)
+        self.assertIn("npm-tools-wrangler-routine:", config)
+        root_npm = config.split('directory: "/"')[2]
+        self.assertIn('- dependency-name: "@types/node"\n        update-types: ["major"]', root_npm)
+        self.assertEqual(config.count("dependency-name"), 1)
+
     def test_second_sync_changes_nothing(self):
         self.sync(PYTHON_REPO)
         writes, deletes = sync.plan_changes("demo", PYTHON_REPO, self.target, "def5678")
@@ -140,7 +162,7 @@ class SyncTest(unittest.TestCase):
     def test_every_repo_in_the_example_renders(self):
         for name, settings in sync.load_repos(HUB / "repos.example.toml").items():
             with self.subTest(repo=name):
-                files = sync.managed_files(name, settings, has_node=True)
+                files = sync.managed_files(name, settings, has_node=True, ecosystems=["github-actions"])
                 self.assertIn(".house/verify.py", files)
 
 

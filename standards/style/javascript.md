@@ -16,6 +16,26 @@ toolchain, such as a page's inline `<script>`, follows the rules below without t
 - A Claude Code edit hook formats each JS, TS or CSS file Claude writes and runs the style check
   on it.
 
+## Default tools
+
+One tool per job, the same in every Node repo. A repo that picks another says why in an owner's
+rule; the differences listed here already have their reason.
+
+- **Node:** one current major in `.node-version`, the same in every repo. CI reads it
+  (`node-version-file: .node-version`) rather than naming a version.
+- **Packages:** npm, with `package-lock.json` committed; workspaces where one repo holds several
+  packages. A tool run with `npx` is pinned in a `package.json` that Dependabot watches.
+- **Language:** JavaScript, as ES modules. TypeScript (`strict`) where types cross between a
+  Worker and the site.
+- **Tests:** `node:test`, faking with `mock.fn` or by swapping `fetch`. vitest only for Worker code
+  that must run in workerd.
+- **Browser and accessibility tests:** Playwright with `@axe-core/playwright`.
+- **Site build:** Eleventy with Nunjucks; esbuild where output is minified.
+- **Hosting:** Cloudflare Pages, with Workers for server code. Hono only for a Worker that routes
+  an API.
+- **Lint:** Prettier and the repo's style check. No ESLint.
+- **HTTP:** `fetch`.
+
 ## Rules particular to JavaScript
 
 - A one-letter name is fine only in a one-line callback: `.map((x) => x.slug)`. A callback whose

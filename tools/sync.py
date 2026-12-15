@@ -8,7 +8,7 @@ repos.toml lists the repos and their languages (see repos.example.toml). It is k
 this repo so the list can stay private.
 
 Writes .house/ (style pages, workflow, configs, verify.py, lock.json), the shared skills under
-.claude/skills/, the house CI workflow, a shared .prettierrc.json for JavaScript repos with a
+.claude/skills/, the house CI workflow, .github/dependabot.yml, a shared .prettierrc.json for JavaScript repos with a
 package.json, and the managed import block in CLAUDE.md. Files a language no longer needs are
 removed. lock.json only changes when a managed file does, so a hub commit that changes nothing here
 opens no PR. A write exits 1 if the repo's .gitignore would keep a managed file out of a commit.
@@ -31,6 +31,24 @@ LOCK = ".house/lock.json"
 BLOCK_BEGIN = f"<!-- house-style:begin - managed by {HUB_REPO}; change it there, not here -->"
 BLOCK_END = "<!-- house-style:end -->"
 CLAUDE_BLOCK = f"{BLOCK_BEGIN}\n@.house/CLAUDE.md\n{BLOCK_END}\n"
+# The package ecosystems Dependabot watches at a repo's root, each with the file that shows the repo
+# uses it. GitHub Actions is always watched.
+DEPENDABOT_MANIFESTS = (("uv", "uv.lock"), ("npm", "package.json"), ("gradle", "settings.gradle.kts"))
+DEPENDABOT_UPDATE = """\
+  - package-ecosystem: "{ecosystem}"
+    directory: "{directory}"
+    schedule:
+      interval: "monthly"
+    cooldown:
+      default-days: 7
+    groups:
+      {group}-routine:
+        applies-to: version-updates
+        patterns: ["*"]
+      {group}-security:
+        applies-to: security-updates
+        patterns: ["*"]
+"""
 
 
 def load_repos(repos_path):
@@ -68,7 +86,30 @@ def prettier_config(settings):
     return json.dumps(config, indent=2) + "\n"
 
 
-def managed_files(name, settings, *, has_node):
+def dependabot_config(settings, ecosystems):
+    """.github/dependabot.yml: every ecosystem at the root, then the repo's extra directories and ignores."""
+    extra = settings.get("dependabot", {})
+    updates = [(ecosystem, "/") for ecosystem in ecosystems]
+    updates += [(entry["ecosystem"], entry["directory"]) for entry in extra.get("directories", [])]
+    parts = [read_hub("templates/dependabot.yml")]
+    for ecosystem, directory in updates:
+        group = ecosystem + directory.rstrip("/").replace("/", "-")
+        parts.append(DEPENDABOT_UPDATE.format(ecosystem=ecosystem, directory=directory, group=group))
+        ignored = [
+            entry
+            for entry in extra.get("ignore", [])
+            if entry["ecosystem"] == ecosystem and entry.get("directory", "/") == directory
+        ]
+        if ignored:
+            parts.append("    ignore:\n")
+        for entry in ignored:
+            parts.append(f"      - dependency-name: {json.dumps(entry['dependency-name'])}\n")
+            if "update-types" in entry:
+                parts.append(f"        update-types: {json.dumps(entry['update-types'])}\n")
+    return "".join(parts)
+
+
+def managed_files(name, settings, *, has_node, ecosystems):
     """Every file the hub owns in this repo, as {path in the repo: contents}."""
     languages = settings["languages"]
     files = {
@@ -80,6 +121,7 @@ def managed_files(name, settings, *, has_node):
         ".house/style/writing.md": read_hub("standards/style/writing.md"),
         ".house/workflow/pull-requests.md": read_hub("standards/workflow/pull-requests.md"),
         ".github/workflows/house.yml": read_hub("templates/house.yml"),
+        ".github/dependabot.yml": dependabot_config(settings, ecosystems),
     }
     for language in languages:
         files[f".house/style/{language}.md"] = read_hub(f"standards/style/{language}.md")
@@ -123,9 +165,15 @@ def has_package_json(target):
     return (target / "package.json").exists() or any(target.glob("*/package.json"))
 
 
+def package_ecosystems(target):
+    return ["github-actions"] + [
+        ecosystem for ecosystem, manifest in DEPENDABOT_MANIFESTS if (target / manifest).exists()
+    ]
+
+
 def plan_changes(name, settings, target, commit):
     """What sync would write and delete in the target, as (writes, deletes)."""
-    files = managed_files(name, settings, has_node=has_package_json(target))
+    files = managed_files(name, settings, has_node=has_package_json(target), ecosystems=package_ecosystems(target))
     lock_path = target / LOCK
     old_lock = json.loads(lock_path.read_text()) if lock_path.exists() else {"files": {}}
 
