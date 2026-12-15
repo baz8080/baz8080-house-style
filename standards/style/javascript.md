@@ -28,8 +28,6 @@ toolchain, such as a page's inline `<script>`, follows the rules below without t
 - Await every promise you start, or say in a line why it runs on its own.
 - Every value put into HTML goes through the repo's one escaping helper. Never build HTML from
   unescaped strings.
-- A framework's own short names are fine where the framework uses them everywhere (for example
-  `c` for Hono's request context); the repo's `docs/code-style.md` lists them.
 
 ## TypeScript
 
