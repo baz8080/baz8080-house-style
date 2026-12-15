@@ -25,8 +25,9 @@ says so. Reviewers read it commit by commit.
    what is particular to this repo. Point at `.house/` where a section used to explain a shared
    rule.
 5. **docs/code-style.md**: cut it down to this repo's additions only: its shared helpers and
-   where they live, its spacing scale and colour variables, its owner's rules (with the rule
-   number they change), and its style check's known blind spots. Open it with:
+   where they live, its spacing scale and colour variables, its owner's rules (with the page and
+   rule number they change, as in "general 1"), and its style check's known blind spots. Open it
+   with:
    "Adds to `.house/style/`. Everything there applies."
 6. **Account skills**: once every repo carries `.claude/skills/review-effort`, `review-guide` and
    `finish-pr`, remove the uploaded `review-effort` and `review-guide` plugins from claude.ai so
