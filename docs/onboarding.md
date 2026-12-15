@@ -3,6 +3,10 @@
 Do this once per repo, as one PR made by hand, in a Claude Code session opened on that repo alone.
 After it merges, the rollout workflow keeps the repo in step and no repo needs touching by hand.
 
+This PR is the agreed exception to "one kind of change per PR" (`general.md`): it holds several
+kinds, so each kind is its own commit (sync, config, format only, lint fixes, docs), and the PR
+says so. Reviewers read it commit by commit.
+
 ## Steps
 
 1. Clone this repo beside the target, then write the house files:
