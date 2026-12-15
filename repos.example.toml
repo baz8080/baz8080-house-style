@@ -1,0 +1,24 @@
+# The shape of repos.toml, the list of repos that follow the house style. Barry's own list lives
+# in a private repo beside the rollout workflow, so it can name private repos.
+#
+# languages picks which style pages and config files a repo gets:
+#   python, kotlin, javascript, html-css. general.md, writing.md and the PR workflow go to every repo.
+# style_check is the repo's changed-lines style check, named in its .house/CLAUDE.md.
+# github is the repo's name on GitHub when it differs from the key.
+# prettier holds options added to the shared .prettierrc.json. Every entry needs a reason beside it:
+# a difference without a reason is drift, and goes.
+
+[repos.example-site]
+languages = ["python", "html-css"]
+style_check = "uv run python ci/style_check.py"
+
+[repos.example-app]
+github = "Example-App"
+languages = ["kotlin", "python"]
+style_check = "python3 scripts/check_style.py"
+
+[repos.example-web]
+languages = ["javascript", "html-css"]
+style_check = "npm run lint"
+# Prettier must not reformat the CSS and HTML inside template literals.
+prettier = { embeddedLanguageFormatting = "off" }

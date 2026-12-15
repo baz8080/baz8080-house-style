@@ -1,0 +1,90 @@
+# house-style
+
+How I work across my repos, where Claude Code writes most of the code and I review it, often from
+a phone. This repo holds the rules and the skills that make that work, and the same files are
+copied into every repo I work on, so every session follows them, local or in the cloud.
+
+## The loop
+
+Every change goes on a branch and through a draft PR. When the work is done, before the PR is
+marked ready, the `finish-pr` skill runs three steps in order:
+
+1. **[`review-effort`](skills/review-effort/SKILL.md)** picks how hard to review from the size and
+   risk of the diff: one low review for a small, well-understood change; medium then low for a
+   normal one; high then medium for anything touching data, money, auth or a wide refactor. Never
+   more than two rounds; after that it hands back to me with what's left.
+2. **`/simplify`** runs in every review round, against the style pages below. Reviews look for
+   bugs; this looks for code that is harder to read than it needs to be.
+3. **[`review-guide`](skills/review-guide/SKILL.md)** ends the PR description with a **Where to
+   look** section that sorts the diff by how much a person needs to see it:
+
+   ```
+   ## Where to look
+
+   **Read closely** (about 40 of 310 changed lines)
+   - store.py:120-148 `rebuild`: deletes and rewrites the archive; no test covers a failed read.
+   - site.py:88 the 30-minute threshold for "stale" is a judgement call.
+
+   **Skim**
+   - parse.py: new branch for the feed's empty status, tested in test_parse.py.
+
+   **Skip**
+   - Docs, CLAUDE.md, formatting.
+   ```
+
+   I read the two to six places that need a person and let the tools vouch for the rest.
+
+The PR description also carries a review summary: the level of each review and why, whether more
+review is worth it, and what `/simplify` found. A CI check refuses a ready PR without it, so the
+loop is something the repo enforces, not a request in a prompt.
+
+Other habits that go with it, in [pull-requests.md](standards/workflow/pull-requests.md): PRs stay
+drafts (CI skips drafts) until the work and its reviews are done, so each PR costs one or two CI
+runs, and nothing merges until I say "merge".
+
+## How the code should read
+
+Agents write code that works but often reads badly: one-letter names, comments that tell the story
+of the change instead of the reason, helpers written again because the existing one wasn't found.
+These pages are the rules, written so an agent can follow them and a review can check them.
+
+| Page | Covers |
+|---|---|
+| [general.md](standards/style/general.md) | Every language: names, fields, shared helpers, function size, comments, dead code, changing code safely |
+| [writing.md](standards/style/writing.md) | Prose in code, docs, commits and replies: punctuation, tone, putting a decision to me |
+| [python.md](standards/style/python.md) | ruff, uv, and what Python adds |
+| [kotlin.md](standards/style/kotlin.md) | ktlint, and what Kotlin adds |
+| [javascript.md](standards/style/javascript.md) | Prettier, JS, TypeScript and Node |
+| [html-css.md](standards/style/html-css.md) | Templates, escaping, shared CSS looks, the cascade trap |
+
+Each repo adds its own page (`docs/code-style.md`) for its shared helpers and any rule it changes,
+naming the rule and the reason. Formatters own layout, and a check on the lines a branch changes
+refuses new one-letter names and comments that name a person and a date, so old code gets better
+as it is touched rather than in one big rewrite.
+
+## How it stays the same everywhere
+
+My repos had drifted: eight copies of the same seven rules, worded eight ways, with two line
+lengths, three versions of the review rule and eight style-check scripts. Now there is one copy,
+here.
+
+- `tools/sync.py` writes these files into a repo: the pages under `.house/`, the skills under
+  `.claude/skills/`, the shared ruff and Prettier settings, a small CI workflow, and one line in
+  the repo's `CLAUDE.md`, `@.house/CLAUDE.md`, which imports the pages for that repo's languages.
+  Because it is all in the repo, local and cloud sessions see the same rules.
+- `.house/verify.py` runs in each repo's CI and fails if a house file was edited there, if
+  `CLAUDE.md` lost its import, or if the repo set its own line length or lint rules. A rule changes
+  here or not at all.
+- A scheduled workflow in a private repo (it holds the list of repos, some of them private) runs
+  the sync and opens a PR in any repo that is behind. `repos.example.toml` shows the list's shape.
+
+To bring a repo on for the first time, see [docs/onboarding.md](docs/onboarding.md).
+
+## Using any of this
+
+The skills are plain Markdown: copy a `SKILL.md` into your own `.claude/skills/<name>/` and change
+my name to yours. They mention Barry because they were written for me.
+
+```bash
+python3 -m unittest discover -s tests -t .   # the sync and verify tests
+```

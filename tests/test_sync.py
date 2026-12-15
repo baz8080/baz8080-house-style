@@ -1,0 +1,179 @@
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HUB = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(HUB / "tools"))
+
+import sync  # noqa: E402
+
+PYTHON_REPO = {"languages": ["python", "html-css"], "style_check": "uv run check"}
+JS_REPO = {
+    "languages": ["javascript"],
+    "style_check": "npm run lint",
+    "prettier": {"quoteProps": "preserve"},
+}
+GOOD_PR_BODY = """Fixes the thing.
+
+## Review summary
+- **First review:** medium, a normal change.
+- **Second review:** low on the fixes.
+- **Further reviews:** not recommended.
+- **Simplify:** nothing to fix.
+
+## Where to look
+**Read closely**
+- site.py:10-20: the new threshold.
+"""
+
+
+def write_pyproject(target, ruff_section):
+    (target / "pyproject.toml").write_text(f'[project]\nname = "demo"\n\n{ruff_section}')
+
+
+def run_verify(target, *args, env=None):
+    return subprocess.run(
+        [sys.executable, str(target / ".house" / "verify.py"), *args],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+
+
+class SyncTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.target = Path(self.temp.name)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def sync(self, settings, name="demo"):
+        writes, deletes = sync.plan_changes(name, settings, self.target, "abc1234")
+        sync.apply_changes(self.target, writes, deletes)
+        return writes, deletes
+
+    def test_python_repo_gets_its_pages_and_ruff_but_not_prettier(self):
+        self.sync(PYTHON_REPO)
+        self.assertTrue((self.target / ".house/style/python.md").exists())
+        self.assertTrue((self.target / ".house/style/html-css.md").exists())
+        self.assertTrue((self.target / ".house/ruff.toml").exists())
+        self.assertFalse((self.target / ".house/style/kotlin.md").exists())
+        self.assertFalse((self.target / ".prettierrc.json").exists())
+        self.assertTrue((self.target / ".claude/skills/finish-pr/SKILL.md").exists())
+
+    def test_house_claude_md_imports_only_the_repo_languages(self):
+        self.sync(PYTHON_REPO)
+        house_claude = (self.target / ".house/CLAUDE.md").read_text()
+        self.assertIn("@style/python.md", house_claude)
+        self.assertIn("@workflow/pull-requests.md", house_claude)
+        self.assertNotIn("@style/javascript.md", house_claude)
+        self.assertIn("`uv run check`", house_claude)
+
+    def test_prettier_extras_are_merged_into_the_shared_config(self):
+        self.sync(JS_REPO)
+        config = json.loads((self.target / ".prettierrc.json").read_text())
+        self.assertEqual(config["printWidth"], 120)
+        self.assertEqual(config["quoteProps"], "preserve")
+
+    def test_second_sync_changes_nothing(self):
+        self.sync(PYTHON_REPO)
+        writes, deletes = sync.plan_changes("demo", PYTHON_REPO, self.target, "def5678")
+        self.assertEqual((writes, deletes), ({}, []))
+
+    def test_dropping_a_language_deletes_its_files(self):
+        self.sync({**PYTHON_REPO, "languages": ["python", "javascript"]})
+        self.sync(PYTHON_REPO)
+        self.assertFalse((self.target / ".house/style/javascript.md").exists())
+        self.assertFalse((self.target / ".prettierrc.json").exists())
+
+    def test_claude_block_goes_after_the_title_and_is_replaced_in_place(self):
+        (self.target / "CLAUDE.md").write_text("# Working here\n\nRepo rules.\n")
+        self.sync(PYTHON_REPO)
+        claude_md = (self.target / "CLAUDE.md").read_text()
+        self.assertTrue(claude_md.startswith("# Working here\n\n<!-- house-style:begin"))
+        self.assertTrue(claude_md.endswith("<!-- house-style:end -->\n\nRepo rules.\n"))
+        stale = claude_md.replace("@.house/CLAUDE.md", "@old/path.md")
+        self.assertEqual(sync.with_claude_block(stale), claude_md)
+
+    def test_claude_block_is_added_to_a_missing_claude_md(self):
+        self.sync(PYTHON_REPO)
+        self.assertEqual((self.target / "CLAUDE.md").read_text(), sync.CLAUDE_BLOCK)
+
+    def test_every_repo_in_the_example_renders(self):
+        for name, settings in sync.load_repos(HUB / "repos.example.toml").items():
+            with self.subTest(repo=name):
+                files = sync.managed_files(name, settings)
+                self.assertIn(".house/verify.py", files)
+
+
+class VerifyTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.target = Path(self.temp.name)
+        (self.target / "CLAUDE.md").write_text("# Demo\n")
+        writes, deletes = sync.plan_changes("demo", PYTHON_REPO, self.target, "abc1234")
+        sync.apply_changes(self.target, writes, deletes)
+        write_pyproject(self.target, '[tool.ruff]\nextend = ".house/ruff.toml"\n')
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_a_synced_repo_passes(self):
+        result = run_verify(self.target)
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_an_edited_house_file_fails(self):
+        page = self.target / ".house/style/general.md"
+        page.write_text(page.read_text() + "\nA local tweak.\n")
+        result = run_verify(self.target)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(".house/style/general.md: edited here", result.stdout)
+
+    def test_a_removed_claude_block_fails(self):
+        (self.target / "CLAUDE.md").write_text("# Demo\n")
+        result = run_verify(self.target)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("CLAUDE.md", result.stdout)
+
+    def test_ruff_settings_owned_by_the_hub_fail(self):
+        write_pyproject(
+            self.target,
+            '[tool.ruff]\nextend = ".house/ruff.toml"\nline-length = 120\n\n[tool.ruff.lint]\nselect = ["E"]\n',
+        )
+        result = run_verify(self.target)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("ruff line-length", result.stdout)
+        self.assertIn("ruff lint.select", result.stdout)
+
+    def test_excludes_are_the_repo_own_business(self):
+        write_pyproject(self.target, '[tool.ruff]\nextend = ".house/ruff.toml"\nextend-exclude = ["art"]\n')
+        self.assertEqual(run_verify(self.target).returncode, 0)
+
+    def test_ruff_without_the_extend_fails(self):
+        write_pyproject(self.target, "[tool.ruff]\n")
+        result = run_verify(self.target)
+        self.assertIn('extend = ".house/ruff.toml"', result.stdout)
+
+    def test_a_missing_lock_cannot_be_checked(self):
+        (self.target / ".house/lock.json").unlink()
+        self.assertEqual(run_verify(self.target).returncode, 2)
+
+    def test_a_full_pr_body_passes(self):
+        result = run_verify(self.target, "--pr-body", env={**os.environ, "PR_BODY": GOOD_PR_BODY})
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_a_pr_body_without_where_to_look_or_simplify_fails(self):
+        body = GOOD_PR_BODY.split("## Where to look")[0].replace("**Simplify:**", "")
+        result = run_verify(self.target, "--pr-body", env={**os.environ, "PR_BODY": body})
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Where to look", result.stdout)
+        self.assertIn("/simplify", result.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

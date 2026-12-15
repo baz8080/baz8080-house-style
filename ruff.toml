@@ -1,0 +1,3 @@
+extend = "standards/config/ruff.toml"
+# The tools run on the Python GitHub runners and the repos ship; 3.11 has tomllib.
+target-version = "py311"

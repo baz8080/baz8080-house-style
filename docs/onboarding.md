@@ -1,0 +1,30 @@
+# Bringing a repo onto the house style
+
+Do this once per repo, as one PR made by hand, in a Claude Code session opened on that repo alone.
+After it merges, the rollout workflow keeps the repo in step and no repo needs touching by hand.
+
+## Steps
+
+1. Clone this repo beside the target, then write the house files:
+   `python3 ../baz8080-house-style/tools/sync.py --repos ../house-style-rollout/repos.toml --repo <name> --target .`
+2. **Ruff** (Python repos): in `pyproject.toml` (or `ruff.toml`) put `extend = ".house/ruff.toml"`
+   under `[tool.ruff]` and delete `line-length`, `select` and `ignore`. Keep excludes, per-file
+   ignores and pytest settings. Then, as **separate commits** listed in `.git-blame-ignore-revs`:
+   - `uv run ruff format` (format only, nothing else in the commit);
+   - `uv run ruff check --fix` for the auto-fixable rules, then fix the rest by hand. `B905`
+     (`zip()` without `strict=`) changes behaviour when lengths differ: decide each one, don't
+     add `strict=True` blind.
+3. **Prettier** (JS repos): the sync wrote `.prettierrc.json`. Run `npm run format`; if anything
+   changes, that is its own formatting commit.
+4. **CLAUDE.md**: the sync put the house-style block under the title. Delete the sections the
+   house pages now hold (comments, punctuation, review and draft/ready rules), leaving only
+   what is particular to this repo. Point at `.house/` where a section used to explain a shared
+   rule.
+5. **docs/code-style.md**: cut it down to this repo's additions only: its shared helpers and
+   where they live, its spacing scale and colour variables, its owner's rules (with the rule
+   number they change), and its style check's known blind spots. Open it with:
+   "Adds to `.house/style/`. Everything there applies."
+6. **Account skills**: once every repo carries `.claude/skills/review-effort`, `review-guide` and
+   `finish-pr`, remove the uploaded `review-effort` and `review-guide` plugins from claude.ai so
+   there is one copy of each.
+7. Run `python3 .house/verify.py`, the repo's full checks, then `finish-pr`.
