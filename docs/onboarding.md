@@ -28,3 +28,9 @@ After it merges, the rollout workflow keeps the repo in step and no repo needs t
    `finish-pr`, remove the uploaded `review-effort` and `review-guide` plugins from claude.ai so
    there is one copy of each.
 7. Run `python3 .house/verify.py`, the repo's full checks, then `finish-pr`.
+
+## After onboarding
+
+The rollout skips a repo until it has `.house/lock.json`, then keeps it in step. It rebuilds the
+`house-style/sync` branch from `main` on every run, so never commit to that branch. When a shared
+config change (a new ruff rule) would fail a repo's CI, land the fix in that repo first.
