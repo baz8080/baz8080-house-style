@@ -27,10 +27,13 @@ PR_BODY_SECTIONS = {
     "## Where to look": "the Where to look section (review-guide skill)",
 }
 # PRs a script or dependency bot opens to copy or bump files reviewed elsewhere skip the PR-body
-# check. This is a reminder that catches a forgotten step, not a security boundary: anyone can
-# name a branch bump-statusui or push to a bot's PR.
-AUTOMATED_BRANCHES = {"house-style/sync", "bump-statusui"}
+# check: a script puts AUTOMATED_MARKER in the PR body; a dependency bot is known by its login.
+# This is a reminder that catches a forgotten step, not a security boundary: anyone can copy the
+# marker or push to a bot's PR.
+AUTOMATED_MARKER = "<!-- house-style: automated PR, files reviewed elsewhere -->"
 DEPENDENCY_BOTS = {"dependabot[bot]", "renovate[bot]"}
+# statusui's rollout.sh opens these without the marker yet. Remove once it writes it.
+LEGACY_AUTOMATED_BRANCHES = {"bump-statusui"}
 
 
 def managed_file_findings(lock):
@@ -77,8 +80,8 @@ def ruff_findings():
     return findings
 
 
-def is_automated_pr(branch, author):
-    return branch in AUTOMATED_BRANCHES or author in DEPENDENCY_BOTS
+def is_automated_pr(body, branch, author):
+    return AUTOMATED_MARKER in body or author in DEPENDENCY_BOTS or branch in LEGACY_AUTOMATED_BRANCHES
 
 
 def pr_body_findings(body):
@@ -100,13 +103,13 @@ def report(findings, advice):
 
 def main():
     if "--pr-body" in sys.argv[1:]:
-        if is_automated_pr(os.environ.get("PR_BRANCH", ""), os.environ.get("PR_AUTHOR", "")):
-            print("automated PR: no review summary needed")
-            return 0
         body = os.environ.get("PR_BODY")
         if body is None:
             print("PR_BODY is not set")
             return 2
+        if is_automated_pr(body, os.environ.get("PR_BRANCH", ""), os.environ.get("PR_AUTHOR", "")):
+            print("automated PR: no review summary needed")
+            return 0
         return report(
             pr_body_findings(body),
             "Run the finish-pr skill (or /review-effort, /simplify, then /review-guide) and put "

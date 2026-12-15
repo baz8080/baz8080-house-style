@@ -35,6 +35,12 @@ def write_pyproject(target, ruff_section):
     (target / "pyproject.toml").write_text(f'[project]\nname = "demo"\n\n{ruff_section}')
 
 
+def verify_marker():
+    """The marker as open-sync-pr.sh writes it, so the two can't drift apart unnoticed."""
+    script = (HUB / "tools" / "open-sync-pr.sh").read_text()
+    return next(line for line in script.splitlines() if line.startswith("<!-- house-style:"))
+
+
 def run_verify(target, *args, env=None):
     """Run verify.py with the PR settings given in env and none inherited from this shell."""
     inherited = {key: value for key, value in os.environ.items() if not key.startswith("PR_")}
@@ -172,15 +178,15 @@ class VerifyTest(unittest.TestCase):
 
     def test_only_automated_prs_skip_the_body_check(self):
         cases = [
-            ("house-style/sync", "baz8080", 0),
-            ("bump-statusui", "baz8080", 0),
-            ("deps", "dependabot[bot]", 0),
-            ("feature", "claude[bot]", 1),
-            ("house-style/my-change", "baz8080", 1),
+            (verify_marker(), "house-style/sync", "baz8080", 0),
+            ("", "bump-statusui", "baz8080", 0),
+            ("", "deps", "dependabot[bot]", 0),
+            ("", "feature", "claude[bot]", 1),
+            ("", "house-style/sync", "baz8080", 1),
         ]
-        for branch, author, expected in cases:
-            with self.subTest(branch=branch, author=author):
-                env = {"PR_BODY": "", "PR_BRANCH": branch, "PR_AUTHOR": author}
+        for body, branch, author, expected in cases:
+            with self.subTest(branch=branch, author=author, marked=bool(body)):
+                env = {"PR_BODY": body, "PR_BRANCH": branch, "PR_AUTHOR": author}
                 self.assertEqual(run_verify(self.target, "--pr-body", env=env).returncode, expected)
 
     def test_a_pr_body_without_where_to_look_or_simplify_fails(self):
