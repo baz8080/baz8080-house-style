@@ -11,7 +11,7 @@ Writes .house/ (style pages, workflow, configs, verify.py, lock.json), the share
 .claude/skills/, the house CI workflow, a shared .prettierrc.json for JavaScript repos with a
 package.json, and the managed import block in CLAUDE.md. Files a language no longer needs are
 removed. lock.json only changes when a managed file does, so a hub commit that changes nothing here
-opens no PR.
+opens no PR. A write exits 1 if the repo's .gitignore would keep a managed file out of a commit.
 """
 
 import argparse
@@ -163,6 +163,18 @@ def apply_changes(target, writes, deletes):
         (target / path).unlink()
 
 
+def ignored_paths(target, paths):
+    """The paths git would leave out of a commit: ignored and not already tracked."""
+    result = subprocess.run(
+        ["git", "-C", str(target), "check-ignore", "--stdin"],
+        input="\n".join(paths),
+        capture_output=True,
+        text=True,
+    )
+    # check-ignore exits 0 when some path is ignored, 1 when none is, and 128 outside a git repo.
+    return result.stdout.split() if result.returncode == 0 else []
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--repos", type=Path, required=True, help="the repos.toml to read")
@@ -195,6 +207,14 @@ def main():
     apply_changes(args.target, writes, deletes)
     if not writes and not deletes:
         print(f"{args.repo} is up to date")
+    managed = [*json.loads((args.target / LOCK).read_text())["files"], LOCK]
+    ignored = ignored_paths(args.target, managed)
+    if ignored:
+        print("git ignores these house files, so a commit would leave them out:", file=sys.stderr)
+        for path in ignored:
+            print(f"  {path}", file=sys.stderr)
+        print("Un-ignore them in the repo's .gitignore (for example !.claude/skills/).", file=sys.stderr)
+        return 1
     return 0
 
 

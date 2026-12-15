@@ -125,6 +125,18 @@ class SyncTest(unittest.TestCase):
         self.sync(PYTHON_REPO)
         self.assertEqual((self.target / "CLAUDE.md").read_text(), sync.CLAUDE_BLOCK)
 
+    def test_ignored_house_files_are_reported_until_tracked(self):
+        subprocess.run(["git", "init", "-q", str(self.target)], check=True)
+        (self.target / ".gitignore").write_text(".claude/*\n")
+        self.sync(PYTHON_REPO)
+        paths = [".claude/skills/finish-pr/SKILL.md", ".house/lock.json"]
+        self.assertEqual(sync.ignored_paths(self.target, paths), [".claude/skills/finish-pr/SKILL.md"])
+        (self.target / ".gitignore").write_text(".claude/*\n!.claude/skills/\n")
+        self.assertEqual(sync.ignored_paths(self.target, paths), [])
+
+    def test_a_folder_outside_git_has_nothing_ignored(self):
+        self.assertEqual(sync.ignored_paths(self.target, [".house/lock.json"]), [])
+
     def test_every_repo_in_the_example_renders(self):
         for name, settings in sync.load_repos(HUB / "repos.example.toml").items():
             with self.subTest(repo=name):
