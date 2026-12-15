@@ -225,15 +225,14 @@ class VerifyTest(unittest.TestCase):
 
     def test_only_automated_prs_skip_the_body_check(self):
         cases = [
-            (verify_marker(), "house-style/sync", "baz8080", 0),
-            ("", "bump-statusui", "baz8080", 0),
-            ("", "deps", "dependabot[bot]", 0),
-            ("", "feature", "claude[bot]", 1),
-            ("", "house-style/sync", "baz8080", 1),
+            (verify_marker(), "baz8080", 0),
+            ("", "dependabot[bot]", 0),
+            ("", "claude[bot]", 1),
+            ("", "baz8080", 1),
         ]
-        for body, branch, author, expected in cases:
-            with self.subTest(branch=branch, author=author, marked=bool(body)):
-                env = {"PR_BODY": body, "PR_BRANCH": branch, "PR_AUTHOR": author}
+        for body, author, expected in cases:
+            with self.subTest(author=author, marked=bool(body)):
+                env = {"PR_BODY": body, "PR_AUTHOR": author}
                 self.assertEqual(run_verify(self.target, "--pr-body", env=env).returncode, expected)
 
     def test_a_pr_body_without_where_to_look_or_simplify_fails(self):
