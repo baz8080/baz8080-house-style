@@ -8,9 +8,10 @@ repos.toml lists the repos and their languages (see repos.example.toml). It is k
 this repo so the list can stay private.
 
 Writes .house/ (style pages, workflow, configs, verify.py, lock.json), the shared skills under
-.claude/skills/, the house CI workflow, a shared .prettierrc.json for JavaScript repos, and the
-managed import block in CLAUDE.md. Files a language no longer needs are removed. lock.json only
-changes when a managed file does, so a hub commit that changes nothing here opens no PR.
+.claude/skills/, the house CI workflow, a shared .prettierrc.json for JavaScript repos with a
+package.json, and the managed import block in CLAUDE.md. Files a language no longer needs are
+removed. lock.json only changes when a managed file does, so a hub commit that changes nothing here
+opens no PR.
 """
 
 import argparse
@@ -70,8 +71,8 @@ def prettier_config(settings):
 def managed_files(name, settings, has_node=True):
     """Every file the hub owns in this repo, as {path in the repo: contents}.
 
-    .prettierrc.json goes only to a JavaScript repo with a package.json: without Node, nothing
-    runs Prettier, and the file would only suggest it does.
+    .prettierrc.json goes only to a JavaScript repo with a package.json at its root or one folder
+    down: without Node, nothing runs Prettier, and the file would only suggest it does.
     """
     languages = settings["languages"]
     files = {
@@ -118,7 +119,8 @@ def hub_commit():
 
 def plan_changes(name, settings, target, commit):
     """What sync would write and delete in the target, as (writes, deletes)."""
-    files = managed_files(name, settings, has_node=(target / "package.json").exists())
+    has_node = (target / "package.json").exists() or any(target.glob("*/package.json"))
+    files = managed_files(name, settings, has_node=has_node)
     lock_path = target / LOCK
     old_lock = json.loads(lock_path.read_text()) if lock_path.exists() else {"files": {}}
 

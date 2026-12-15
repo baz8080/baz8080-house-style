@@ -100,6 +100,12 @@ class SyncTest(unittest.TestCase):
         self.assertTrue((self.target / ".house/style/javascript.md").exists())
         self.assertFalse((self.target / ".prettierrc.json").exists())
 
+    def test_a_package_json_one_folder_down_counts(self):
+        (self.target / "web").mkdir()
+        (self.target / "web/package.json").write_text("{}")
+        self.sync(JS_REPO)
+        self.assertTrue((self.target / ".prettierrc.json").exists())
+
     def test_dropping_a_language_deletes_its_files(self):
         (self.target / "package.json").write_text("{}")
         self.sync({**PYTHON_REPO, "languages": ["python", "javascript"]})
@@ -180,6 +186,12 @@ class VerifyTest(unittest.TestCase):
         (self.target / "ruff.toml").write_text('extend = ".house/ruff.toml"\n')
         result = run_verify(self.target)
         self.assertIn(".ruff.toml: ruff must have extend", result.stdout)
+
+    def test_a_lock_of_the_wrong_shape_cannot_be_checked(self):
+        for lock in ('{"files": {}, "languages": []}', '{"hub": "x", "files": []}', "[]"):
+            with self.subTest(lock=lock):
+                (self.target / ".house/lock.json").write_text(lock)
+                self.assertEqual(run_verify(self.target).returncode, 2)
 
     def test_malformed_settings_cannot_be_checked(self):
         (self.target / "pyproject.toml").write_text("[tool.ruff\n")

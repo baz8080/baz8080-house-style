@@ -36,9 +36,9 @@ DEPENDENCY_BOTS = {"dependabot[bot]", "renovate[bot]"}
 LEGACY_AUTOMATED_BRANCHES = {"bump-statusui"}
 
 
-def managed_file_findings(lock):
+def managed_file_findings(managed_hashes):
     findings = []
-    for path, expected_hash in lock["files"].items():
+    for path, expected_hash in managed_hashes.items():
         file = REPO / path
         if not file.exists():
             findings.append(f"{path}: missing")
@@ -119,16 +119,22 @@ def main():
 
     try:
         lock = json.loads(LOCK.read_text())
-        findings = managed_file_findings(lock) + claude_md_findings()
-        if "python" in lock.get("languages", []):
-            findings += ruff_findings()
-    except (OSError, ValueError, KeyError, TypeError) as error:
-        # tomllib.TOMLDecodeError is a ValueError.
-        print(f"could not read the house settings: {error!r}")
+        hub, managed_hashes, languages = lock["hub"], lock["files"], lock.get("languages", [])
+        if not isinstance(managed_hashes, dict):
+            raise ValueError("files is not a table")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        print(f"could not read {LOCK.relative_to(REPO)}: {error!r}")
         return 2
+    findings = managed_file_findings(managed_hashes) + claude_md_findings()
+    if "python" in languages:
+        try:
+            findings += ruff_findings()
+        except (OSError, tomllib.TOMLDecodeError) as error:
+            print(f"could not read the ruff settings: {error}")
+            return 2
     return report(
         findings,
-        f"These files come from {lock['hub']}. Change them there; a sync PR brings the change here. "
+        f"These files come from {hub}. Change them there; a sync PR brings the change here. "
         "Repo-only rules go in docs/code-style.md and this repo's own CLAUDE.md.",
     )
 
