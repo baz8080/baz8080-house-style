@@ -17,7 +17,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 LOCK = REPO / ".house" / "lock.json"
 CLAUDE_IMPORT = "@.house/CLAUDE.md"
-RUFF_SETTINGS_OWNED_BY_HUB = ("line-length", "select", "extend-select", "ignore")
+RUFF_SETTINGS_OWNED_BY_HUB = ("line-length", "select", "extend-select", "ignore", "extend-ignore")
 PR_BODY_SECTIONS = {
     "## Review summary": "the review summary heading",
     "**First review:**": "the first review's level and reason",
@@ -63,7 +63,8 @@ def ruff_settings(config_path):
 
 
 def ruff_findings():
-    candidates = [REPO / "ruff.toml", REPO / ".ruff.toml", REPO / "pyproject.toml"]
+    # The order ruff itself looks in.
+    candidates = [REPO / ".ruff.toml", REPO / "ruff.toml", REPO / "pyproject.toml"]
     configs = [(path, ruff_settings(path)) for path in candidates if path.exists()]
     configs = [(path, settings) for path, settings in configs if settings is not None]
     if not configs:
@@ -118,12 +119,13 @@ def main():
 
     try:
         lock = json.loads(LOCK.read_text())
-    except (OSError, ValueError) as error:
-        print(f"could not read {LOCK.relative_to(REPO)}: {error}")
+        findings = managed_file_findings(lock) + claude_md_findings()
+        if "python" in lock.get("languages", []):
+            findings += ruff_findings()
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        # tomllib.TOMLDecodeError is a ValueError.
+        print(f"could not read the house settings: {error!r}")
         return 2
-    findings = managed_file_findings(lock) + claude_md_findings()
-    if "python" in lock.get("languages", []):
-        findings += ruff_findings()
     return report(
         findings,
         f"These files come from {lock['hub']}. Change them there; a sync PR brings the change here. "

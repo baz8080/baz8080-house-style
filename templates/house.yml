@@ -2,13 +2,12 @@
 # written, and that a ready PR's description has its review summary and Where to look.
 name: house
 
+# It runs on docs-only PRs too, since they need a review summary as well. There is no
+# cancel-in-progress: a run skipped as a draft could cancel the real one when a PR is marked ready,
+# and each run takes seconds.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, edited]
-
-concurrency:
-  group: house-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
 
 permissions:
   contents: read

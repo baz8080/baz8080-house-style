@@ -84,6 +84,7 @@ class SyncTest(unittest.TestCase):
         self.assertIn("`uv run check`", house_claude)
 
     def test_prettier_extras_are_merged_into_the_shared_config(self):
+        (self.target / "package.json").write_text("{}")
         self.sync(JS_REPO)
         config = json.loads((self.target / ".prettierrc.json").read_text())
         self.assertEqual(config["printWidth"], 120)
@@ -94,8 +95,15 @@ class SyncTest(unittest.TestCase):
         writes, deletes = sync.plan_changes("demo", PYTHON_REPO, self.target, "def5678")
         self.assertEqual((writes, deletes), ({}, []))
 
+    def test_no_prettier_config_without_a_package_json(self):
+        self.sync(JS_REPO)
+        self.assertTrue((self.target / ".house/style/javascript.md").exists())
+        self.assertFalse((self.target / ".prettierrc.json").exists())
+
     def test_dropping_a_language_deletes_its_files(self):
+        (self.target / "package.json").write_text("{}")
         self.sync({**PYTHON_REPO, "languages": ["python", "javascript"]})
+        self.assertTrue((self.target / ".prettierrc.json").exists())
         self.sync(PYTHON_REPO)
         self.assertFalse((self.target / ".house/style/javascript.md").exists())
         self.assertFalse((self.target / ".prettierrc.json").exists())
@@ -158,6 +166,24 @@ class VerifyTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("ruff line-length", result.stdout)
         self.assertIn("ruff lint.select", result.stdout)
+
+    def test_extend_ignore_belongs_to_the_hub(self):
+        write_pyproject(
+            self.target, '[tool.ruff]\nextend = ".house/ruff.toml"\n\n[tool.ruff.lint]\nextend-ignore = ["B905"]\n'
+        )
+        result = run_verify(self.target)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("lint.extend-ignore", result.stdout)
+
+    def test_dot_ruff_toml_wins_as_it_does_for_ruff(self):
+        (self.target / ".ruff.toml").write_text("line-length = 80\n")
+        (self.target / "ruff.toml").write_text('extend = ".house/ruff.toml"\n')
+        result = run_verify(self.target)
+        self.assertIn(".ruff.toml: ruff must have extend", result.stdout)
+
+    def test_malformed_settings_cannot_be_checked(self):
+        (self.target / "pyproject.toml").write_text("[tool.ruff\n")
+        self.assertEqual(run_verify(self.target).returncode, 2)
 
     def test_excludes_are_the_repo_own_business(self):
         write_pyproject(self.target, '[tool.ruff]\nextend = ".house/ruff.toml"\nextend-exclude = ["art"]\n')
