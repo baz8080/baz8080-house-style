@@ -31,12 +31,18 @@ LOCK = ".house/lock.json"
 BLOCK_BEGIN = f"<!-- house-style:begin - managed by {HUB_REPO}; change it there, not here -->"
 BLOCK_END = "<!-- house-style:end -->"
 CLAUDE_BLOCK = f"{BLOCK_BEGIN}\n@.house/CLAUDE.md\n{BLOCK_END}\n"
-# The package ecosystems Dependabot watches at a repo's root, each with the file that shows the repo
+# The package ecosystems Dependabot watches at a repo's root, each with the files that show the repo
 # uses it. GitHub Actions is always watched.
-DEPENDABOT_MANIFESTS = (("uv", "uv.lock"), ("npm", "package.json"), ("gradle", "settings.gradle.kts"))
+DEPENDABOT_MANIFESTS = (
+    ("uv", ("uv.lock",)),
+    ("npm", ("package.json",)),
+    ("gradle", ("settings.gradle.kts", "settings.gradle", "build.gradle.kts", "build.gradle")),
+)
+# Ecosystem and directory are unquoted, as hand-written configs have them, so a repo's own test that
+# reads the file finds the same text.
 DEPENDABOT_UPDATE = """\
-  - package-ecosystem: "{ecosystem}"
-    directory: "{directory}"
+  - package-ecosystem: {ecosystem}
+    directory: {directory}
     schedule:
       interval: "monthly"
     cooldown:
@@ -86,19 +92,32 @@ def prettier_config(settings):
     return json.dumps(config, indent=2) + "\n"
 
 
+def directory_path(directory):
+    """A Dependabot directory as written in the config: "/" for the root, no trailing slash."""
+    return (directory or "/").rstrip("/") or "/"
+
+
 def dependabot_config(settings, ecosystems):
     """.github/dependabot.yml: every ecosystem at the root, then the repo's extra directories and ignores."""
     extra = settings.get("dependabot", {})
+    ignores = extra.get("ignore", [])
     updates = [(ecosystem, "/") for ecosystem in ecosystems]
-    updates += [(entry["ecosystem"], entry["directory"]) for entry in extra.get("directories", [])]
+    updates += [(entry["ecosystem"], directory_path(entry["directory"])) for entry in extra.get("directories", [])]
+    if len(set(updates)) < len(updates):
+        raise SystemExit(f"repos.toml: dependabot lists an ecosystem and directory twice: {updates}")
+    unmatched = [
+        entry for entry in ignores if (entry["ecosystem"], directory_path(entry.get("directory"))) not in updates
+    ]
+    if unmatched:
+        raise SystemExit(f"repos.toml: dependabot ignore matches no watched ecosystem and directory: {unmatched}")
     parts = [read_hub("templates/dependabot.yml")]
     for ecosystem, directory in updates:
         group = ecosystem + directory.rstrip("/").replace("/", "-")
         parts.append(DEPENDABOT_UPDATE.format(ecosystem=ecosystem, directory=directory, group=group))
         ignored = [
             entry
-            for entry in extra.get("ignore", [])
-            if entry["ecosystem"] == ecosystem and entry.get("directory", "/") == directory
+            for entry in ignores
+            if (entry["ecosystem"], directory_path(entry.get("directory"))) == (ecosystem, directory)
         ]
         if ignored:
             parts.append("    ignore:\n")
@@ -167,7 +186,9 @@ def has_package_json(target):
 
 def package_ecosystems(target):
     return ["github-actions"] + [
-        ecosystem for ecosystem, manifest in DEPENDABOT_MANIFESTS if (target / manifest).exists()
+        ecosystem
+        for ecosystem, manifests in DEPENDABOT_MANIFESTS
+        if any((target / manifest).exists() for manifest in manifests)
     ]
 
 
