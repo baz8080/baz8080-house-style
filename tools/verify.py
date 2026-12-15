@@ -119,12 +119,12 @@ def main():
 
     try:
         lock = json.loads(LOCK.read_text())
-        hub, managed_hashes, languages = lock["hub"], lock["files"], lock.get("languages", [])
-        if not isinstance(managed_hashes, dict):
-            raise ValueError("files is not a table")
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
-        print(f"could not read {LOCK.relative_to(REPO)}: {error!r}")
+        if not (isinstance(lock, dict) and "hub" in lock and isinstance(lock.get("files"), dict)):
+            raise ValueError("not a house lock: needs hub and a files table")
+    except (OSError, ValueError) as error:
+        print(f"could not read {LOCK.relative_to(REPO)}: {error}")
         return 2
+    hub, managed_hashes, languages = lock["hub"], lock["files"], lock.get("languages", [])
     # A file that can't be read or parsed means the check could not look (exit 2); any other error
     # is a bug in a check, and shows as a traceback.
     try:

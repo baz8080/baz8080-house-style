@@ -95,12 +95,10 @@ class SyncTest(unittest.TestCase):
         writes, deletes = sync.plan_changes("demo", PYTHON_REPO, self.target, "def5678")
         self.assertEqual((writes, deletes), ({}, []))
 
-    def test_no_prettier_config_without_a_package_json(self):
+    def test_prettier_config_only_with_a_package_json(self):
         self.sync(JS_REPO)
         self.assertTrue((self.target / ".house/style/javascript.md").exists())
         self.assertFalse((self.target / ".prettierrc.json").exists())
-
-    def test_a_package_json_one_folder_down_counts(self):
         (self.target / "web").mkdir()
         (self.target / "web/package.json").write_text("{}")
         self.sync(JS_REPO)
@@ -130,7 +128,7 @@ class SyncTest(unittest.TestCase):
     def test_every_repo_in_the_example_renders(self):
         for name, settings in sync.load_repos(HUB / "repos.example.toml").items():
             with self.subTest(repo=name):
-                files = sync.managed_files(name, settings)
+                files = sync.managed_files(name, settings, has_node=True)
                 self.assertIn(".house/verify.py", files)
 
 
@@ -166,20 +164,14 @@ class VerifyTest(unittest.TestCase):
     def test_ruff_settings_owned_by_the_hub_fail(self):
         write_pyproject(
             self.target,
-            '[tool.ruff]\nextend = ".house/ruff.toml"\nline-length = 120\n\n[tool.ruff.lint]\nselect = ["E"]\n',
+            '[tool.ruff]\nextend = ".house/ruff.toml"\nline-length = 120\n\n[tool.ruff.lint]\nselect = ["E"]\n'
+            'extend-ignore = ["B905"]\n',
         )
         result = run_verify(self.target)
         self.assertEqual(result.returncode, 1)
         self.assertIn("ruff line-length", result.stdout)
         self.assertIn("ruff lint.select", result.stdout)
-
-    def test_extend_ignore_belongs_to_the_hub(self):
-        write_pyproject(
-            self.target, '[tool.ruff]\nextend = ".house/ruff.toml"\n\n[tool.ruff.lint]\nextend-ignore = ["B905"]\n'
-        )
-        result = run_verify(self.target)
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("lint.extend-ignore", result.stdout)
+        self.assertIn("ruff lint.extend-ignore", result.stdout)
 
     def test_dot_ruff_toml_wins_as_it_does_for_ruff(self):
         (self.target / ".ruff.toml").write_text("line-length = 80\n")
@@ -187,19 +179,20 @@ class VerifyTest(unittest.TestCase):
         result = run_verify(self.target)
         self.assertIn(".ruff.toml: ruff must have extend", result.stdout)
 
-    def test_a_lock_of_the_wrong_shape_cannot_be_checked(self):
-        for lock in ('{"files": {}, "languages": []}', '{"hub": "x", "files": []}', "[]"):
-            with self.subTest(lock=lock):
-                (self.target / ".house/lock.json").write_text(lock)
+    def test_unreadable_house_files_cannot_be_checked(self):
+        cases = [
+            (".house/lock.json", b'{"files": {}, "languages": []}'),
+            (".house/lock.json", b'{"hub": "x", "files": []}'),
+            (".house/lock.json", b"[]"),
+            ("CLAUDE.md", b"\xff\xfe not utf-8"),
+            ("pyproject.toml", b"[tool.ruff\n"),
+        ]
+        for path, contents in cases:
+            with self.subTest(path=path, contents=contents):
+                original = (self.target / path).read_bytes()
+                (self.target / path).write_bytes(contents)
                 self.assertEqual(run_verify(self.target).returncode, 2)
-
-    def test_an_undecodable_claude_md_cannot_be_checked(self):
-        (self.target / "CLAUDE.md").write_bytes(b"\xff\xfe not utf-8")
-        self.assertEqual(run_verify(self.target).returncode, 2)
-
-    def test_malformed_settings_cannot_be_checked(self):
-        (self.target / "pyproject.toml").write_text("[tool.ruff\n")
-        self.assertEqual(run_verify(self.target).returncode, 2)
+                (self.target / path).write_bytes(original)
 
     def test_excludes_are_the_repo_own_business(self):
         write_pyproject(self.target, '[tool.ruff]\nextend = ".house/ruff.toml"\nextend-exclude = ["art"]\n')

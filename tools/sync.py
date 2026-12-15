@@ -68,12 +68,8 @@ def prettier_config(settings):
     return json.dumps(config, indent=2) + "\n"
 
 
-def managed_files(name, settings, has_node=True):
-    """Every file the hub owns in this repo, as {path in the repo: contents}.
-
-    .prettierrc.json goes only to a JavaScript repo with a package.json at its root or one folder
-    down: without Node, nothing runs Prettier, and the file would only suggest it does.
-    """
+def managed_files(name, settings, *, has_node):
+    """Every file the hub owns in this repo, as {path in the repo: contents}."""
     languages = settings["languages"]
     files = {
         ".house/CLAUDE.md": house_claude_md(name, settings),
@@ -117,10 +113,18 @@ def hub_commit():
     return result.stdout.strip() or "uncommitted"
 
 
+def has_package_json(target):
+    """Whether the repo has a package.json at its root or one folder down.
+
+    .prettierrc.json goes only to a JavaScript repo that has one: without Node, nothing runs
+    Prettier, and the file would only suggest it does.
+    """
+    return (target / "package.json").exists() or any(target.glob("*/package.json"))
+
+
 def plan_changes(name, settings, target, commit):
     """What sync would write and delete in the target, as (writes, deletes)."""
-    has_node = (target / "package.json").exists() or any(target.glob("*/package.json"))
-    files = managed_files(name, settings, has_node=has_node)
+    files = managed_files(name, settings, has_node=has_package_json(target))
     lock_path = target / LOCK
     old_lock = json.loads(lock_path.read_text()) if lock_path.exists() else {"files": {}}
 
