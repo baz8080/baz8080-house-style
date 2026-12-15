@@ -193,6 +193,10 @@ class VerifyTest(unittest.TestCase):
                 (self.target / ".house/lock.json").write_text(lock)
                 self.assertEqual(run_verify(self.target).returncode, 2)
 
+    def test_an_undecodable_claude_md_cannot_be_checked(self):
+        (self.target / "CLAUDE.md").write_bytes(b"\xff\xfe not utf-8")
+        self.assertEqual(run_verify(self.target).returncode, 2)
+
     def test_malformed_settings_cannot_be_checked(self):
         (self.target / "pyproject.toml").write_text("[tool.ruff\n")
         self.assertEqual(run_verify(self.target).returncode, 2)

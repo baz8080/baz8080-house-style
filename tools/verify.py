@@ -125,13 +125,15 @@ def main():
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         print(f"could not read {LOCK.relative_to(REPO)}: {error!r}")
         return 2
-    findings = managed_file_findings(managed_hashes) + claude_md_findings()
-    if "python" in languages:
-        try:
+    # A file that can't be read or parsed means the check could not look (exit 2); any other error
+    # is a bug in a check, and shows as a traceback.
+    try:
+        findings = managed_file_findings(managed_hashes) + claude_md_findings()
+        if "python" in languages:
             findings += ruff_findings()
-        except (OSError, tomllib.TOMLDecodeError) as error:
-            print(f"could not read the ruff settings: {error}")
-            return 2
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+        print(f"could not read a house file: {error}")
+        return 2
     return report(
         findings,
         f"These files come from {hub}. Change them there; a sync PR brings the change here. "
