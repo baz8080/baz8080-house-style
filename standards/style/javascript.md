@@ -22,7 +22,7 @@ toolchain, such as a page's inline `<script>`, follows the rules below without t
   body opens a block over several lines names its parameters.
 - `catch (err)` or `catch (error)`, never `catch (e)`.
 - `const` by default, `let` when the value changes, never `var`.
-- Strict equality (`===`, `!==`).
+- Strict equality (`===`, `!==`), except `x == null`, which tests for null or undefined in one go.
 - A ternary goes one level deep. Past that, use `if`/`else`, or a small lookup table when it picks
   words by a key.
 - Await every promise you start, or say in a line why it runs on its own.
