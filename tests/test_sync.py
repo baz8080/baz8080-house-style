@@ -86,6 +86,25 @@ class SyncTest(unittest.TestCase):
         self.assertNotIn("@style/javascript.md", house_claude)
         self.assertIn("`uv run check`", house_claude)
 
+    def test_chosen_pages_are_copied_and_imported(self):
+        self.sync(PYTHON_REPO | {"pages": ["sites"]})
+        house_claude = (self.target / ".house/CLAUDE.md").read_text()
+        self.assertIn("@style/sites.md", house_claude)
+        self.assertNotIn("@style/models.md", house_claude)
+        self.assertIn("millbee.com", (self.target / ".house/never-link.txt").read_text())
+
+    def test_dropping_a_page_deletes_its_files(self):
+        self.sync(PYTHON_REPO | {"pages": ["sites"]})
+        _, deletes = self.sync(PYTHON_REPO)
+        self.assertIn(".house/style/sites.md", deletes)
+        self.assertIn(".house/never-link.txt", deletes)
+
+    def test_an_unknown_page_stops_the_sync(self):
+        repos = self.target / "repos.toml"
+        repos.write_text('[repos.demo]\nlanguages = ["python"]\npages = ["site"]\n')
+        with self.assertRaises(SystemExit):
+            sync.load_repos(repos)
+
     def test_prettier_extras_are_merged_into_the_shared_config(self):
         (self.target / "package.json").write_text("{}")
         self.sync(JS_REPO)
