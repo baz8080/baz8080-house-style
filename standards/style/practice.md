@@ -44,8 +44,9 @@ Feeds, scraped pages and APIs fail, return half an answer, or change shape witho
    then `<NAME>_DATA_DIR`, then that default; a service on the Pi or NAS sets the path in its unit
    and stops with a message when it is unset. Existing flags and variables keep their names.
 2. **Data stays in the code repo only when it changes by PR like code** (reference tables, eval
-   sets, fixtures), or is a small cache derived from a source kept elsewhere. Anything about
-   people never goes in git or an append-only log, so it can be deleted on request.
+   sets, fixtures), or is a small cache derived from a source kept elsewhere. Private details about
+   a person (contact notes, anything they can ask to have deleted) never go in git or an
+   append-only log.
 3. **Tests point the data path at a temporary folder before the code reads it.**
 4. **A recorded log is appended to, never rewritten**: one JSON object per line, keys sorted. A
    reader skips a torn last line. A wrong parse is fixed in code and the derived data rebuilt,
