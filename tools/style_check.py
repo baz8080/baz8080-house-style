@@ -33,6 +33,8 @@ EXCLUDED_SUFFIXES = (".min.js",)
 # general 1: `_` for a value nobody reads, and plane coordinates.
 ALWAYS_ALLOWED = {"_", "x", "y", "z"}
 LOOP_COUNTERS = {"i", "j", "k"}
+# A `/` after one of these, or after `return`, starts a regex literal rather than a division.
+REGEX_MAY_FOLLOW = "(,=:[!&|?{};+-*%<>~^"
 
 _HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 _DATE = r"(?:\d{4}-\d{2}-\d{2}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{4})"
@@ -76,7 +78,11 @@ def default_base():
 
 
 def ref_exists(ref):
-    return subprocess.run(["git", "rev-parse", "--verify", "-q", ref], capture_output=True).returncode == 0
+    try:
+        git("rev-parse", "--verify", "-q", ref)
+    except CannotLook:
+        return False
+    return True
 
 
 def repo_settings():
@@ -132,12 +138,6 @@ def python_findings(source, allowed):
     for node in ast.walk(tree):
         if isinstance(node, ast.comprehension):
             one_liners.update(id(target) for target in ast.walk(node.target))
-            one_liners.update(
-                id(named.target)
-                for part in node.ifs + [node.iter]
-                for named in ast.walk(part)
-                if isinstance(named, ast.NamedExpr)
-            )
         elif isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)):
             one_liners.update(id(named.target) for named in ast.walk(node) if isinstance(named, ast.NamedExpr))
         elif isinstance(node, ast.Lambda):
@@ -166,52 +166,46 @@ def python_findings(source, allowed):
 
 def mask(source, kotlin=False):
     """Each line's code with strings and comments blanked, and each line's comment text, as two lists."""
-    code, comments = [[]], [[]]
+    # Both get every newline, so splitting them gives one entry per line in each.
+    code, comments = [], []
     position, length = 0, len(source)
     regex_may_start = True
     while position < length:
         char = source[position]
         if char == "\n":
-            code.append([])
-            comments.append([])
+            code.append(char)
+            comments.append(char)
             position += 1
             regex_may_start = True
             continue
         if source.startswith("//", position):
             end = source.find("\n", position)
             end = length if end == -1 else end
-            comments[-1].append(source[position + 2 : end])
+            comments.append(source[position + 2 : end])
             position = end
             continue
         if source.startswith("/*", position):
             end = source.find("*/", position + 2)
             end = length if end == -1 else end + 2
-            for number, piece in enumerate(source[position:end].split("\n")):
-                if number:
-                    code.append([])
-                    comments.append([])
-                comments[-1].append(piece)
+            comments.append(source[position:end])
+            code.append("\n" * source.count("\n", position, end))
             position = end
             continue
         quote = '"""' if kotlin and source.startswith('"""', position) else char
         is_regex = not kotlin and char == "/" and regex_may_start
         if quote in ('"""', '"', "'", "`") or is_regex:
             end = string_end(source, position, "/" if is_regex else quote)
-            for number, piece in enumerate(source[position:end].split("\n")):
-                if number:
-                    code.append([])
-                    comments.append([])
-                code[-1].append('""' if number == 0 else " " * len(piece))
+            newlines = source.count("\n", position, end)
+            code.append('""' + "\n" * newlines)
+            comments.append("\n" * newlines)
             position = end
             regex_may_start = False
             continue
-        code[-1].append(char)
+        code.append(char)
         if not char.isspace():
-            regex_may_start = char in "(,=:[!&|?{};+-*%<>~^" or source[max(0, position - 5) : position + 1].endswith(
-                "return"
-            )
+            regex_may_start = char in REGEX_MAY_FOLLOW or source.endswith("return", 0, position + 1)
         position += 1
-    return ["".join(parts) for parts in code], ["".join(parts) for parts in comments]
+    return "".join(code).split("\n"), "".join(comments).split("\n")
 
 
 def string_end(source, start, quote):
@@ -340,8 +334,8 @@ def braced_findings(source, allowed, kotlin):
     code, comments = mask(source, kotlin=kotlin)
     line_findings = kotlin_line_findings if kotlin else javascript_line_findings
     found = []
-    # Not zip(strict=True): a session's own python3 may be older than 3.10, and mask() keeps the lists equal.
-    for number, (line, comment) in enumerate(zip(code, comments), 1):  # noqa: B905
+    for number, line in enumerate(code, 1):
+        comment = comments[number - 1]
         found += [(number, message) for message in line_findings(line, allowed)]
         if comment and _PERSON_DATE.search(comment):
             found.append((number, PERSON_DATE_MESSAGE))

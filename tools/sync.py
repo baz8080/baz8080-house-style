@@ -244,17 +244,15 @@ def plan_changes(name, settings, target, commit):
         writes["CLAUDE.md"] = with_claude_block(claude_md)
 
     new_hashes = {path: sha256(contents) for path, contents in sorted(files.items())}
-    settings_changed = (old_lock.get("languages"), old_lock.get("style")) != (
-        settings["languages"],
-        style_settings(settings),
-    )
+    style = style_settings(settings)
+    settings_changed = (old_lock.get("languages"), old_lock.get("style")) != (settings["languages"], style)
     if writes or deletes or new_hashes != old_lock["files"] or settings_changed:
         lock = {
             "hub": HUB_REPO,
             "commit": commit,
             "repo": name,
             "languages": settings["languages"],
-            "style": style_settings(settings),
+            "style": style,
             "files": new_hashes,
         }
         writes[LOCK] = json.dumps(lock, indent=2) + "\n"
