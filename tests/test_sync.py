@@ -75,6 +75,12 @@ class SyncTest(unittest.TestCase):
         self.assertFalse((self.target / ".prettierrc.json").exists())
         self.assertTrue((self.target / ".claude/skills/finish-pr/SKILL.md").exists())
 
+    def test_java_repo_gets_the_java_page_and_its_import(self):
+        self.sync({"languages": ["java", "html-css"]})
+        self.assertTrue((self.target / ".house/style/java.md").exists())
+        self.assertIn("@style/java.md", (self.target / ".house/CLAUDE.md").read_text())
+        self.assertFalse((self.target / ".house/ruff.toml").exists())
+
     def test_house_claude_md_imports_only_the_repo_languages(self):
         self.sync(PYTHON_REPO)
         house_claude = (self.target / ".house/CLAUDE.md").read_text()
