@@ -80,8 +80,30 @@ class SyncTest(unittest.TestCase):
         house_claude = (self.target / ".house/CLAUDE.md").read_text()
         self.assertIn("@style/python.md", house_claude)
         self.assertIn("@workflow/pull-requests.md", house_claude)
+        self.assertIn("@workflow/records.md", house_claude)
+        self.assertIn("@workflow/sessions.md", house_claude)
+        self.assertTrue((self.target / ".house/workflow/sessions.md").exists())
         self.assertNotIn("@style/javascript.md", house_claude)
         self.assertIn("`uv run check`", house_claude)
+
+    def test_chosen_pages_are_copied_and_imported(self):
+        self.sync(PYTHON_REPO | {"pages": ["sites"]})
+        house_claude = (self.target / ".house/CLAUDE.md").read_text()
+        self.assertIn("@style/sites.md", house_claude)
+        self.assertNotIn("@style/models.md", house_claude)
+        self.assertIn("millbee.com", (self.target / ".house/never-link.txt").read_text())
+
+    def test_dropping_a_page_deletes_its_files(self):
+        self.sync(PYTHON_REPO | {"pages": ["sites"]})
+        _, deletes = self.sync(PYTHON_REPO)
+        self.assertIn(".house/style/sites.md", deletes)
+        self.assertIn(".house/never-link.txt", deletes)
+
+    def test_an_unknown_page_stops_the_sync(self):
+        repos = self.target / "repos.toml"
+        repos.write_text('[repos.demo]\nlanguages = ["python"]\npages = ["site"]\n')
+        with self.assertRaises(SystemExit):
+            sync.load_repos(repos)
 
     def test_a_repo_without_a_style_check_says_so(self):
         self.sync({"languages": ["python"]})

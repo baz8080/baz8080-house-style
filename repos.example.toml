@@ -3,6 +3,8 @@
 #
 # languages picks which style pages and config files a repo gets:
 #   python, kotlin, javascript, html-css. general.md, writing.md and the PR workflow go to every repo.
+# pages adds pages only some repos need: models (the repo calls a model) and sites (it publishes a
+# public site, which also brings .house/never-link.txt).
 # style_check is a repo's own changed-lines style check, where it has one; .house/CLAUDE.md names
 # it beside the shared check, .house/style_check.py, which CI runs in every repo. A new repo leaves
 # it out and uses the shared one.
@@ -20,6 +22,7 @@
 
 [repos.example-site]
 languages = ["python", "html-css"]
+pages = ["sites"]
 style_check = "uv run python ci/style_check.py"
 
 [repos.example-app]
