@@ -60,6 +60,8 @@ These pages are the rules, written so an agent can follow them and a review can 
 | [kotlin.md](standards/style/kotlin.md) | ktlint, and what Kotlin adds |
 | [javascript.md](standards/style/javascript.md) | Prettier, JS, TypeScript and Node |
 | [html-css.md](standards/style/html-css.md) | Templates, escaping, shared CSS looks, the cascade trap |
+| [models.md](standards/style/models.md) | Repos that call a model: who pays for which job, keys, spend, prompt versions, timeouts, tests |
+| [sites.md](standards/style/sites.md) | Repos with a public site: visitor privacy, page weight, reader words, links never made, indexing |
 
 Each repo adds its own page (`docs/code-style.md`) for its shared helpers and any rule it changes,
 naming the rule and the reason. Formatters own layout, and a check on the lines a branch changes

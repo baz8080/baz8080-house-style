@@ -3,6 +3,8 @@
 #
 # languages picks which style pages and config files a repo gets:
 #   python, kotlin, javascript, html-css. general.md, writing.md and the PR workflow go to every repo.
+# pages adds pages only some repos need: models (the repo calls a model) and sites (it publishes a
+# public site, which also brings .house/never-link.txt).
 # style_check is the repo's changed-lines style check, named in its .house/CLAUDE.md.
 # github is the repo's name on GitHub when it differs from the key.
 # prettier holds options added to the shared .prettierrc.json.
@@ -14,6 +16,7 @@
 
 [repos.example-site]
 languages = ["python", "html-css"]
+pages = ["sites"]
 style_check = "uv run python ci/style_check.py"
 
 [repos.example-app]
