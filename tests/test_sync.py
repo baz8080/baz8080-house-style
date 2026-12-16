@@ -80,8 +80,34 @@ class SyncTest(unittest.TestCase):
         house_claude = (self.target / ".house/CLAUDE.md").read_text()
         self.assertIn("@style/python.md", house_claude)
         self.assertIn("@workflow/pull-requests.md", house_claude)
+        self.assertIn("@workflow/records.md", house_claude)
+        self.assertIn("@workflow/sessions.md", house_claude)
+        self.assertTrue((self.target / ".house/workflow/sessions.md").exists())
         self.assertNotIn("@style/javascript.md", house_claude)
         self.assertIn("`uv run check`", house_claude)
+
+    def test_chosen_pages_are_copied_and_imported(self):
+        self.sync(PYTHON_REPO | {"pages": ["sites"]})
+        house_claude = (self.target / ".house/CLAUDE.md").read_text()
+        self.assertIn("@style/sites.md", house_claude)
+        self.assertNotIn("@style/models.md", house_claude)
+        self.assertIn("millbee.com", (self.target / ".house/never-link.txt").read_text())
+
+    def test_dropping_a_page_deletes_its_files(self):
+        self.sync(PYTHON_REPO | {"pages": ["sites"]})
+        _, deletes = self.sync(PYTHON_REPO)
+        self.assertIn(".house/style/sites.md", deletes)
+        self.assertIn(".house/never-link.txt", deletes)
+
+    def test_an_unknown_page_stops_the_sync(self):
+        repos = self.target / "repos.toml"
+        repos.write_text('[repos.demo]\nlanguages = ["python"]\npages = ["site"]\n')
+        with self.assertRaises(SystemExit):
+            sync.load_repos(repos)
+
+    def test_a_repo_without_a_style_check_says_so(self):
+        self.sync({"languages": ["python"]})
+        self.assertIn("no changed-lines style check yet", (self.target / ".house/CLAUDE.md").read_text())
 
     def test_prettier_extras_are_merged_into_the_shared_config(self):
         (self.target / "package.json").write_text("{}")
@@ -180,6 +206,23 @@ class SyncTest(unittest.TestCase):
                 ecosystems = ["github-actions"] + [ecosystem for ecosystem, _ in sync.DEPENDABOT_MANIFESTS]
                 files = sync.managed_files(name, settings, has_node=True, ecosystems=ecosystems)
                 self.assertIn(".house/verify.py", files)
+
+    def test_the_ci_matrix_carries_each_repo_sync_pr_labels(self):
+        result = subprocess.run(
+            [sys.executable, str(HUB / "tools" / "sync.py"), "--repos", str(HUB / "repos.example.toml"), "--list-json"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        labels = {repo["name"]: repo["labels"] for repo in json.loads(result.stdout)}
+        self.assertEqual(labels["example-web"], "ci-mac")
+        self.assertEqual(labels["example-site"], "")
+
+    def test_sync_pr_labels_must_be_a_list(self):
+        repos = Path(self.temp.name) / "repos.toml"
+        repos.write_text('[repos.demo]\nlanguages = ["python"]\nsync_pr_labels = "ci-mac"\n')
+        with self.assertRaises(SystemExit):
+            sync.load_repos(repos)
 
 
 class VerifyTest(unittest.TestCase):

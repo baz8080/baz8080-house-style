@@ -26,6 +26,9 @@ HUB = Path(__file__).resolve().parents[1]
 OWNER = "baz8080"
 HUB_REPO = f"{OWNER}/baz8080-house-style"
 LANGUAGES = ("python", "kotlin", "javascript", "html-css")
+# Pages only some repos need, chosen in repos.toml: models.md for repos that call a model, sites.md for
+# repos with a public site.
+PAGES = ("models", "sites")
 SKILLS = ("review-effort", "review-guide", "finish-pr")
 LOCK = ".house/lock.json"
 HOUSE_WORKFLOW = ".github/workflows/house.yml"
@@ -65,6 +68,12 @@ def load_repos(repos_path):
         unknown = set(settings["languages"]) - set(LANGUAGES)
         if unknown:
             raise SystemExit(f"repos.toml: {name} has unknown languages {sorted(unknown)}")
+        unknown = set(settings.get("pages", [])) - set(PAGES)
+        if unknown:
+            raise SystemExit(f"repos.toml: {name} has unknown pages {sorted(unknown)}")
+        labels = settings.get("sync_pr_labels", [])
+        if not isinstance(labels, list) or not all(isinstance(label, str) and "," not in label for label in labels):
+            raise SystemExit(f"repos.toml: {name} sync_pr_labels must be a list of labels without commas")
     return repos
 
 
@@ -72,18 +81,25 @@ def read_hub(relative_path):
     return (HUB / relative_path).read_text()
 
 
+def style_check_line(settings):
+    if "style_check" in settings:
+        return f"Its changed-lines style check is `{settings['style_check']}`."
+    return "It has no changed-lines style check yet: follow the pages by hand until the shared one arrives."
+
+
 def house_claude_md(name, settings):
     languages = settings["languages"]
     imports = ["@style/general.md", "@style/practice.md", "@style/writing.md"]
     imports += [f"@style/{language}.md" for language in LANGUAGES if language in languages]
-    imports.append("@workflow/pull-requests.md")
+    imports += [f"@style/{page}.md" for page in PAGES if page in settings.get("pages", [])]
+    imports += ["@workflow/pull-requests.md", "@workflow/records.md", "@workflow/sessions.md"]
     template = read_hub("templates/house-CLAUDE.md")
     return template.format(
         repo=name,
         hub=HUB_REPO,
         imports="\n".join(imports),
         languages=", ".join(languages),
-        style_check=settings["style_check"],
+        style_check=style_check_line(settings),
     )
 
 
@@ -143,11 +159,17 @@ def managed_files(name, settings, *, has_node, ecosystems):
         ".house/style/practice.md": read_hub("standards/style/practice.md"),
         ".house/style/writing.md": read_hub("standards/style/writing.md"),
         ".house/workflow/pull-requests.md": read_hub("standards/workflow/pull-requests.md"),
+        ".house/workflow/records.md": read_hub("standards/workflow/records.md"),
+        ".house/workflow/sessions.md": read_hub("standards/workflow/sessions.md"),
         HOUSE_WORKFLOW: read_hub("templates/house.yml"),
         ".github/dependabot.yml": dependabot_config(settings, ecosystems),
     }
     for language in languages:
         files[f".house/style/{language}.md"] = read_hub(f"standards/style/{language}.md")
+    for page in settings.get("pages", []):
+        files[f".house/style/{page}.md"] = read_hub(f"standards/style/{page}.md")
+    if "sites" in settings.get("pages", []):
+        files[".house/never-link.txt"] = read_hub("standards/config/never-link.txt")
     if "python" in languages:
         files[".house/ruff.toml"] = read_hub("standards/config/ruff.toml")
     if "javascript" in languages and has_node:
@@ -263,7 +285,12 @@ def main():
     repos = load_repos(args.repos)
     if args.list_json:
         matrix = [
-            {"name": name, "github": f"{OWNER}/{settings.get('github', name)}"} for name, settings in repos.items()
+            {
+                "name": name,
+                "github": f"{OWNER}/{settings.get('github', name)}",
+                "labels": ",".join(settings.get("sync_pr_labels", [])),
+            }
+            for name, settings in repos.items()
         ]
         print(json.dumps(matrix))
         return 0

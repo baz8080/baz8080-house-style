@@ -3,17 +3,23 @@
 #
 # languages picks which style pages and config files a repo gets:
 #   python, kotlin, javascript, html-css. general.md, writing.md and the PR workflow go to every repo.
-# style_check is the repo's changed-lines style check, named in its .house/CLAUDE.md.
+# pages adds pages only some repos need: models (the repo calls a model) and sites (it publishes a
+# public site, which also brings .house/never-link.txt).
+# style_check is the repo's changed-lines style check, named in its .house/CLAUDE.md. A repo without
+# one leaves it out until the shared checker arrives, rather than writing its own.
 # github is the repo's name on GitHub when it differs from the key.
 # prettier holds options added to the shared .prettierrc.json.
 # dependabot adds to the shared .github/dependabot.yml, which watches GitHub Actions and the
 # package manager at the repo's root: directories lists other places Dependabot should look, and
 # ignore lists updates it must not propose.
-# Every prettier or dependabot entry needs a reason beside it: a difference without a reason is
-# drift, and goes.
+# sync_pr_labels are put on the repo's sync PR before its CI starts, for a CI that picks its
+# runner by label.
+# Every prettier, dependabot or sync_pr_labels entry needs a reason beside it: a difference
+# without a reason is drift, and goes.
 
 [repos.example-site]
 languages = ["python", "html-css"]
+pages = ["sites"]
 style_check = "uv run python ci/style_check.py"
 
 [repos.example-app]
@@ -26,6 +32,8 @@ languages = ["javascript", "html-css"]
 style_check = "npm run lint"
 # Prettier must not reformat the CSS and HTML inside template literals.
 prettier = { embeddedLanguageFormatting = "off" }
+# CI runs on the owner's Mac only for PRs with this label; the sync PR should too.
+sync_pr_labels = ["ci-mac"]
 # A tool pinned in its own package.json, which Dependabot can only see if it is listed. The site's
 # types follow the Node version the site runs, not the newest Node.
 [repos.example-web.dependabot]
