@@ -54,7 +54,7 @@ These pages are the rules, written so an agent can follow them and a review can 
 | Page | Covers |
 |---|---|
 | [general.md](standards/style/general.md) | Every language: names, fields, shared helpers, function size, comments, dead code, changing code safely |
-| [practice.md](standards/style/practice.md) | Every language: what tests must hold, how outside data fails safely, where stored data lives and how it is written, dates and times |
+| [practice.md](standards/style/practice.md) | Every language: what tests must hold, how outside data fails safely, where stored data lives and how it is written, secrets, dates and times |
 | [writing.md](standards/style/writing.md) | Prose in code, docs, commits and replies: punctuation, tone, putting a decision to me |
 | [python.md](standards/style/python.md) | ruff, uv, and what Python adds |
 | [kotlin.md](standards/style/kotlin.md) | ktlint, and what Kotlin adds |
