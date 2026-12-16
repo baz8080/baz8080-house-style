@@ -1,0 +1,6 @@
+# Written by the house-style repo; change it there, or add this repo's extra directories and ignores
+# to its entry in the house style's list of repos. Monthly version updates, held back a week after a
+# release, one grouped PR per ecosystem; security updates come straight away, grouped the same way.
+# Needs Dependabot alerts and security updates on in the repo's Settings > Code security.
+version: 2
+updates:

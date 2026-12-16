@@ -5,8 +5,12 @@
 #   python, kotlin, javascript, html-css. general.md, writing.md and the PR workflow go to every repo.
 # style_check is the repo's changed-lines style check, named in its .house/CLAUDE.md.
 # github is the repo's name on GitHub when it differs from the key.
-# prettier holds options added to the shared .prettierrc.json. Every entry needs a reason beside it:
-# a difference without a reason is drift, and goes.
+# prettier holds options added to the shared .prettierrc.json.
+# dependabot adds to the shared .github/dependabot.yml, which watches GitHub Actions and the
+# package manager at the repo's root: directories lists other places Dependabot should look, and
+# ignore lists updates it must not propose.
+# Every prettier or dependabot entry needs a reason beside it: a difference without a reason is
+# drift, and goes.
 
 [repos.example-site]
 languages = ["python", "html-css"]
@@ -22,3 +26,8 @@ languages = ["javascript", "html-css"]
 style_check = "npm run lint"
 # Prettier must not reformat the CSS and HTML inside template literals.
 prettier = { embeddedLanguageFormatting = "off" }
+# A tool pinned in its own package.json, which Dependabot can only see if it is listed. The site's
+# types follow the Node version the site runs, not the newest Node.
+[repos.example-web.dependabot]
+directories = [{ ecosystem = "npm", directory = "/tools/wrangler" }]
+ignore = [{ ecosystem = "npm", dependency-name = "@types/node", update-types = ["version-update:semver-major"] }]
