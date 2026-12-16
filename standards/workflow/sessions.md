@@ -3,7 +3,7 @@
 ## Cloud and Mac
 
 1. **`CLAUDE_CODE_REMOTE=true` means a cloud container.** Barry's Mac has what it lacks: LM Studio,
-   the NAS, real browsers, signed-in CLIs, and data under `~/Code/*-data`. A step that needs one is
+   the NAS, real browsers, signed-in CLIs, and the data folders. A step that needs one is
    not faked: its test skips with the command to run (practice, Tests 5), and the reply names that
    command. The repo's CLAUDE.md lists its Mac-only steps.
 2. **A repo whose tests need a data checkout fetches it in a session-start hook** that does nothing
