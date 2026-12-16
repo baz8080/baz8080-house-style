@@ -97,13 +97,21 @@ class SyncTest(unittest.TestCase):
         house_claude = (self.target / ".house/CLAUDE.md").read_text()
         self.assertIn("@style/sites.md", house_claude)
         self.assertNotIn("@style/models.md", house_claude)
-        self.assertIn("millbee.com", (self.target / ".house/never-link.txt").read_text())
+
+    def test_a_file_the_hub_stopped_sending_is_deleted(self):
+        self.sync(PYTHON_REPO | {"pages": ["sites"]})
+        lock_path = self.target / ".house/lock.json"
+        lock = json.loads(lock_path.read_text())
+        lock["files"][".house/never-link.txt"] = "old"
+        lock_path.write_text(json.dumps(lock))
+        (self.target / ".house/never-link.txt").write_text("millbee.com\n")
+        _, deletes = self.sync(PYTHON_REPO | {"pages": ["sites"]})
+        self.assertEqual([".house/never-link.txt"], deletes)
 
     def test_dropping_a_page_deletes_its_files(self):
         self.sync(PYTHON_REPO | {"pages": ["sites"]})
         _, deletes = self.sync(PYTHON_REPO)
         self.assertIn(".house/style/sites.md", deletes)
-        self.assertIn(".house/never-link.txt", deletes)
 
     def test_an_unknown_page_stops_the_sync(self):
         repos = self.target / "repos.toml"

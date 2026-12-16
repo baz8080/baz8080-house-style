@@ -189,8 +189,6 @@ def managed_files(name, settings, *, has_node, ecosystems):
         files[f".house/style/{language}.md"] = read_hub(f"standards/style/{language}.md")
     for page in settings.get("pages", []):
         files[f".house/style/{page}.md"] = read_hub(f"standards/style/{page}.md")
-    if "sites" in settings.get("pages", []):
-        files[".house/never-link.txt"] = read_hub("standards/config/never-link.txt")
     if "python" in languages:
         files[".house/ruff.toml"] = read_hub("standards/config/ruff.toml")
     if "javascript" in languages and has_node:
