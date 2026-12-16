@@ -6,7 +6,7 @@ Adds to `general.md`. Everything there applies.
 
 - **google-java-format**, in AOSP style (four-space indents), owns layout, through the Spotless
   Gradle plugin. Its line length is 100 and can't be changed. `./gradlew spotlessApply` formats;
-  `./gradlew spotlessCheck` is what CI runs, and `./gradlew build` runs it too.
+  `./gradlew build` checks the format, through `spotlessCheck`.
 - Spotless is set up once, in the root build file, for every subproject. Both versions live in
   `gradle/libs.versions.toml`, with a library entry for google-java-format so Dependabot sees its
   releases:
@@ -24,8 +24,7 @@ Adds to `general.md`. Everything there applies.
   }
   ```
 
-- Before anything ships: `./gradlew spotlessApply && ./gradlew build`.
-- The Java version is set once, in the root build file, not per module.
+- Before anything ships: `./gradlew spotlessApply build`.
 
 ## Default tools
 
@@ -34,13 +33,13 @@ rule.
 
 - **Build:** Gradle with `.kts` build files and the Gradle wrapper committed. Library versions
   live in `gradle/libs.versions.toml`, which Dependabot watches.
-- **Version:** one current LTS Java, through the Gradle toolchain
-  (`toolchain.languageVersion`) and `options.release`.
+- **Version:** an LTS Java, the newest the repo's libraries support, set once in the root build
+  file through the Gradle toolchain (`toolchain.languageVersion`) and `options.release`.
 - **Tests:** JUnit 5 (Jupiter). Test helpers that several modules share go in
   `java-test-fixtures`, not copied between test folders.
 - **HTTP:** `java.net.http.HttpClient`. **JSON:** Jackson, declared in the build even where
   another library already brings it in.
-- **Lint:** google-java-format and the compiler's warnings. No Checkstyle, PMD or SpotBugs.
+- **Lint:** no Checkstyle, PMD or SpotBugs; the formatter and review cover it.
 
 ## Rules particular to Java
 
@@ -55,5 +54,4 @@ rule.
   and signature already say it.
 - Shared helpers live in one class per module, or the class whose job they belong to, listed in
   the repo's `docs/code-style.md`.
-- The shared style check does not read Java yet. Follow general 1 by hand, and `/simplify`
-  checks it in review.
+- The shared style check does not read Java yet: follow general 1 by hand.
