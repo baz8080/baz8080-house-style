@@ -58,6 +58,7 @@ These pages are the rules, written so an agent can follow them and a review can 
 | [writing.md](standards/style/writing.md) | Prose in code, docs, commits and replies: punctuation, tone, putting a decision to me |
 | [python.md](standards/style/python.md) | ruff, uv, and what Python adds |
 | [kotlin.md](standards/style/kotlin.md) | ktlint, and what Kotlin adds |
+| [java.md](standards/style/java.md) | google-java-format through Spotless, Gradle, and what Java adds |
 | [javascript.md](standards/style/javascript.md) | Prettier, JS, TypeScript and Node |
 | [html-css.md](standards/style/html-css.md) | Templates, escaping, shared CSS looks, the cascade trap |
 | [models.md](standards/style/models.md) | Repos that call a model: who pays for which job, keys, spend, prompt versions, timeouts, tests |

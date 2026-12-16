@@ -25,7 +25,7 @@ from pathlib import Path
 HUB = Path(__file__).resolve().parents[1]
 OWNER = "baz8080"
 HUB_REPO = f"{OWNER}/baz8080-house-style"
-LANGUAGES = ("python", "kotlin", "javascript", "html-css")
+LANGUAGES = ("python", "kotlin", "java", "javascript", "html-css")
 # Pages only some repos need, chosen in repos.toml: models.md for repos that call a model, sites.md for
 # repos with a public site.
 PAGES = ("models", "sites")

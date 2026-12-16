@@ -2,7 +2,7 @@
 # in a private repo beside the rollout workflow, so it can name private repos.
 #
 # languages picks which style pages and config files a repo gets:
-#   python, kotlin, javascript, html-css. general.md, writing.md and the PR workflow go to every repo.
+#   python, kotlin, java, javascript, html-css. general.md, writing.md and the PR workflow go to every repo.
 # pages adds pages only some repos need: models (the repo calls a model) and sites (it publishes a
 # public site, which also brings .house/never-link.txt).
 # style_check is a repo's own changed-lines style check, where it has one; .house/CLAUDE.md names
