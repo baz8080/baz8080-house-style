@@ -17,6 +17,7 @@ if [ -z "$(git status --porcelain)" ]; then
 fi
 
 existing=$(gh pr list --repo "$target_repo" --head "$branch" --state open --json number --jq '.[0].number // empty')
+existing_draft=$(gh pr list --repo "$target_repo" --head "$branch" --state open --json isDraft --jq '.[0].isDraft // empty')
 if [ -n "$existing" ] && [ -n "$labels" ]; then
   gh pr edit "$existing" --repo "$target_repo" --add-label "$labels"
 fi
@@ -45,6 +46,10 @@ BODY
 title="House style: sync to ${hub_commit:0:7}"
 if [ -n "$existing" ]; then
   gh pr edit "$existing" --repo "$target_repo" --title "$title" --body "$body"
+  # A draft left by a run that stopped between opening and marking ready.
+  if [ -n "$labels" ] && [ "$existing_draft" = "true" ]; then
+    gh pr ready "$existing" --repo "$target_repo"
+  fi
 elif [ -n "$labels" ]; then
   # Opened as a draft, labelled, then marked ready, so the run that counts sees the labels.
   url=$(gh pr create --repo "$target_repo" --head "$branch" --title "$title" --body "$body" --draft)

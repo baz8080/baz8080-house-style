@@ -64,6 +64,9 @@ def load_repos(repos_path):
         unknown = set(settings["languages"]) - set(LANGUAGES)
         if unknown:
             raise SystemExit(f"repos.toml: {name} has unknown languages {sorted(unknown)}")
+        labels = settings.get("sync_pr_labels", [])
+        if not isinstance(labels, list) or not all(isinstance(label, str) and "," not in label for label in labels):
+            raise SystemExit(f"repos.toml: {name} sync_pr_labels must be a list of labels without commas")
     return repos
 
 

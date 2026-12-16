@@ -190,6 +190,12 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(labels["example-web"], "ci-mac")
         self.assertEqual(labels["example-site"], "")
 
+    def test_sync_pr_labels_must_be_a_list(self):
+        repos = Path(self.temp.name) / "repos.toml"
+        repos.write_text('[repos.demo]\nlanguages = ["python"]\nsync_pr_labels = "ci-mac"\n')
+        with self.assertRaises(SystemExit):
+            sync.load_repos(repos)
+
 
 class VerifyTest(unittest.TestCase):
     def setUp(self):
