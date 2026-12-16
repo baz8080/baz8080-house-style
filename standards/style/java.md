@@ -18,7 +18,7 @@ Adds to `general.md`. Everything there applies.
 
   subprojects {
       apply(plugin = "com.diffplug.spotless")
-      configure<com.diffplug.gradle.spotless.SpotlessExtension> {
+      extensions.configure<com.diffplug.gradle.spotless.SpotlessExtension> {
           java { googleJavaFormat(libs.google.java.format.get().version).aosp() }
       }
   }
