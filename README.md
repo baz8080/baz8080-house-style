@@ -40,7 +40,10 @@ loop is something the repo enforces, not a request in a prompt.
 
 Other habits that go with it, in [pull-requests.md](standards/workflow/pull-requests.md): PRs stay
 drafts (CI skips drafts) until the work and its reviews are done, so each PR costs one or two CI
-runs, and nothing merges until I say "merge".
+runs, and nothing merges until I say "merge". [records.md](standards/workflow/records.md) puts
+follow-ups in issues with the same labels everywhere and decisions in dated notes, and
+[sessions.md](standards/workflow/sessions.md) says what a session may do on its own and what needs
+my yes.
 
 ## How the code should read
 
@@ -51,7 +54,7 @@ These pages are the rules, written so an agent can follow them and a review can 
 | Page | Covers |
 |---|---|
 | [general.md](standards/style/general.md) | Every language: names, fields, shared helpers, function size, comments, dead code, changing code safely |
-| [practice.md](standards/style/practice.md) | Every language: what tests must hold, how outside data fails safely, dates and times |
+| [practice.md](standards/style/practice.md) | Every language: what tests must hold, how outside data fails safely, where stored data lives and how it is written, dates and times |
 | [writing.md](standards/style/writing.md) | Prose in code, docs, commits and replies: punctuation, tone, putting a decision to me |
 | [python.md](standards/style/python.md) | ruff, uv, and what Python adds |
 | [kotlin.md](standards/style/kotlin.md) | ktlint, and what Kotlin adds |

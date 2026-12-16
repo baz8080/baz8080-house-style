@@ -80,6 +80,9 @@ class SyncTest(unittest.TestCase):
         house_claude = (self.target / ".house/CLAUDE.md").read_text()
         self.assertIn("@style/python.md", house_claude)
         self.assertIn("@workflow/pull-requests.md", house_claude)
+        self.assertIn("@workflow/records.md", house_claude)
+        self.assertIn("@workflow/sessions.md", house_claude)
+        self.assertTrue((self.target / ".house/workflow/sessions.md").exists())
         self.assertNotIn("@style/javascript.md", house_claude)
         self.assertIn("`uv run check`", house_claude)
 

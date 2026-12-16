@@ -75,7 +75,7 @@ def house_claude_md(name, settings):
     languages = settings["languages"]
     imports = ["@style/general.md", "@style/practice.md", "@style/writing.md"]
     imports += [f"@style/{language}.md" for language in LANGUAGES if language in languages]
-    imports.append("@workflow/pull-requests.md")
+    imports += ["@workflow/pull-requests.md", "@workflow/records.md", "@workflow/sessions.md"]
     template = read_hub("templates/house-CLAUDE.md")
     return template.format(
         repo=name,
@@ -139,6 +139,8 @@ def managed_files(name, settings, *, has_node, ecosystems):
         ".house/style/practice.md": read_hub("standards/style/practice.md"),
         ".house/style/writing.md": read_hub("standards/style/writing.md"),
         ".house/workflow/pull-requests.md": read_hub("standards/workflow/pull-requests.md"),
+        ".house/workflow/records.md": read_hub("standards/workflow/records.md"),
+        ".house/workflow/sessions.md": read_hub("standards/workflow/sessions.md"),
         ".github/workflows/house.yml": read_hub("templates/house.yml"),
         ".github/dependabot.yml": dependabot_config(settings, ecosystems),
     }
