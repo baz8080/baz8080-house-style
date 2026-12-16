@@ -3,7 +3,8 @@
 #
 # languages picks which style pages and config files a repo gets:
 #   python, kotlin, javascript, html-css. general.md, writing.md and the PR workflow go to every repo.
-# style_check is the repo's changed-lines style check, named in its .house/CLAUDE.md.
+# style_check is the repo's changed-lines style check, named in its .house/CLAUDE.md. A repo without
+# one leaves it out until the shared checker arrives, rather than writing its own.
 # github is the repo's name on GitHub when it differs from the key.
 # prettier holds options added to the shared .prettierrc.json.
 # dependabot adds to the shared .github/dependabot.yml, which watches GitHub Actions and the

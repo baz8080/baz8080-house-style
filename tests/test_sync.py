@@ -83,6 +83,10 @@ class SyncTest(unittest.TestCase):
         self.assertNotIn("@style/javascript.md", house_claude)
         self.assertIn("`uv run check`", house_claude)
 
+    def test_a_repo_without_a_style_check_says_so(self):
+        self.sync({"languages": ["python"]})
+        self.assertIn("no changed-lines style check yet", (self.target / ".house/CLAUDE.md").read_text())
+
     def test_prettier_extras_are_merged_into_the_shared_config(self):
         (self.target / "package.json").write_text("{}")
         self.sync(JS_REPO)
