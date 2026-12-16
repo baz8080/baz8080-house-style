@@ -70,6 +70,9 @@ def load_repos(repos_path):
             raise SystemExit(
                 f"repos.toml: {name} style takes allow, a list of one-letter names, and exclude, a list of paths"
             )
+        labels = settings.get("sync_pr_labels", [])
+        if not isinstance(labels, list) or not all(isinstance(label, str) and "," not in label for label in labels):
+            raise SystemExit(f"repos.toml: {name} sync_pr_labels must be a list of labels without commas")
     return repos
 
 
@@ -293,7 +296,12 @@ def main():
     repos = load_repos(args.repos)
     if args.list_json:
         matrix = [
-            {"name": name, "github": f"{OWNER}/{settings.get('github', name)}"} for name, settings in repos.items()
+            {
+                "name": name,
+                "github": f"{OWNER}/{settings.get('github', name)}",
+                "labels": ",".join(settings.get("sync_pr_labels", [])),
+            }
+            for name, settings in repos.items()
         ]
         print(json.dumps(matrix))
         return 0

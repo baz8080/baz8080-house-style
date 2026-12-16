@@ -46,7 +46,8 @@ every repo goes to the house-style repo instead.
 Comment sparingly. Say **why**, not what: never a paraphrase of the line below, a heading for an
 obviously named block, or an explanation of a standard flag. A comment earns its place only when
 it records something the reader cannot see: an external system's behaviour, a measurement, a
-reason the obvious approach was rejected, or a trap that would otherwise be refactored away.
+dependency nothing else records, a reason the obvious approach was rejected, or a trap that would
+otherwise be refactored away.
 
 - One line where one will do. Reasoning that needs a paragraph goes in the commit message, the PR
   or the repo's notes, not above the line.
