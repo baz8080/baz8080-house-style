@@ -40,7 +40,8 @@ cookies and load what they need.
 ## Indexing and edges
 
 11. **Before launch every response sends noindex, and `*.pages.dev` always does.** robots.txt and
-    the sitemap are reachable at the host's root.
+    the sitemap are at the host's root. A site under a path on a shared host (GitHub Pages) can't
+    put files there, so its sitemap is submitted in Search Console instead.
 12. **Every site has a 404 page.**
 13. **A site about another body's service says "not affiliated with" that body on every page**,
     held by a test.

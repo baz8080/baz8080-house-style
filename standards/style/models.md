@@ -13,7 +13,8 @@ this page wins for model calls.
    API says so as an owner's rule with the reason: a feature only the API has (server web search,
    batches), or an API allowance spent first.
 2. **Never read `ANTHROPIC_API_KEY`**: set in a shell, it would also bill Claude Code to the key.
-   The key is `<REPO>_ANTHROPIC_KEY`, kept in the Keychain or a CI secret.
+   The key is in a variable named for the repo or its package (`LOCAL_GIFTS_ANTHROPIC_KEY`,
+   `DNN_ANTHROPIC_KEY`), kept in the Keychain or a CI secret. Existing names stay.
 3. **A `claude -p` call is headless and bare**: no tools, no settings, no MCP servers, no saved
    session, run in an empty folder, with every `ANTHROPIC_*` and `CLAUDE*` variable removed except
    the sign-in.
