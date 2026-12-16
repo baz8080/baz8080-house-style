@@ -239,6 +239,16 @@ class ChangedLinesTest(unittest.TestCase):
         self.assertIn("site/app.js:1", result.stderr)
         self.assertIn("old.py:3", result.stderr)
 
+    def test_a_file_named_through_a_symlink_to_the_repo_is_found(self):
+        (self.repo / "new.js").write_text("const q = 1;\n")
+        elsewhere = tempfile.TemporaryDirectory()
+        self.addCleanup(elsewhere.cleanup)
+        link = Path(elsewhere.name) / "link"
+        link.symlink_to(self.repo)
+        result = self.run_check(str(link / "new.js"), cwd=link)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("new.js:1", result.stderr)
+
     def test_a_broken_lock_cannot_be_checked_rather_than_failing_as_findings(self):
         house = self.repo / ".house"
         house.mkdir()

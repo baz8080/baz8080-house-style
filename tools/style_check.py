@@ -366,8 +366,8 @@ def main(argv):
     args = parser.parse_args(argv)
     try:
         # git diff names files from the top of the repo, so read them from there too.
-        top = git("rev-parse", "--show-toplevel").strip()
-        files = [os.path.relpath(os.path.abspath(path), top) for path in args.files]
+        top = os.path.realpath(git("rev-parse", "--show-toplevel").strip())
+        files = [os.path.relpath(os.path.realpath(path), top) for path in args.files]
         os.chdir(top)
         allowed, excludes = repo_settings()
         base = args.base or default_base()
