@@ -3,8 +3,11 @@
 #
 # languages picks which style pages and config files a repo gets:
 #   python, kotlin, javascript, html-css. general.md, writing.md and the PR workflow go to every repo.
-# style_check is the repo's changed-lines style check, named in its .house/CLAUDE.md. A repo without
-# one leaves it out until the shared checker arrives, rather than writing its own.
+# style_check is a repo's own changed-lines style check, where it has one; .house/CLAUDE.md names
+# it beside the shared check, .house/style_check.py, which CI runs in every repo. A new repo leaves
+# it out and uses the shared one.
+# style sets the shared check for one repo: allow lists one-letter names general 1 lets the repo
+# use (a framework's own short name), and exclude lists path prefixes it skips.
 # github is the repo's name on GitHub when it differs from the key.
 # prettier holds options added to the shared .prettierrc.json.
 # dependabot adds to the shared .github/dependabot.yml, which watches GitHub Actions and the
@@ -25,6 +28,8 @@ style_check = "python3 scripts/check_style.py"
 [repos.example-web]
 languages = ["javascript", "html-css"]
 style_check = "npm run lint"
+# `c` is Hono's own name for the request context (general 1); `spike/` is frozen.
+style = { allow = ["c"], exclude = ["spike/"] }
 # Prettier must not reformat the CSS and HTML inside template literals.
 prettier = { embeddedLanguageFormatting = "off" }
 # A tool pinned in its own package.json, which Dependabot can only see if it is listed. The site's

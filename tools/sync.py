@@ -28,6 +28,7 @@ HUB_REPO = f"{OWNER}/baz8080-house-style"
 LANGUAGES = ("python", "kotlin", "javascript", "html-css")
 SKILLS = ("review-effort", "review-guide", "finish-pr")
 LOCK = ".house/lock.json"
+SHARED_STYLE_CHECK = ".house/style_check.py"
 BLOCK_BEGIN = f"<!-- house-style:begin - managed by {HUB_REPO}; change it there, not here -->"
 BLOCK_END = "<!-- house-style:end -->"
 CLAUDE_BLOCK = f"{BLOCK_BEGIN}\n@.house/CLAUDE.md\n{BLOCK_END}\n"
@@ -64,6 +65,12 @@ def load_repos(repos_path):
         unknown = set(settings["languages"]) - set(LANGUAGES)
         if unknown:
             raise SystemExit(f"repos.toml: {name} has unknown languages {sorted(unknown)}")
+        style = settings.get("style", {})
+        allow, exclude = style.get("allow", []), style.get("exclude", [])
+        if set(style) - {"allow", "exclude"} or not all(isinstance(short, str) and len(short) == 1 for short in allow):
+            raise SystemExit(f"repos.toml: {name} style takes allow (one-letter names) and exclude (path prefixes)")
+        if not all(isinstance(prefix, str) and prefix for prefix in exclude):
+            raise SystemExit(f"repos.toml: {name} style exclude must be path prefixes")
     return repos
 
 
@@ -72,9 +79,12 @@ def read_hub(relative_path):
 
 
 def style_check_line(settings):
+    shared = f"`python3 {SHARED_STYLE_CHECK}`"
     if "style_check" in settings:
-        return f"Its changed-lines style check is `{settings['style_check']}`."
-    return "It has no changed-lines style check yet: follow the pages by hand until the shared one arrives."
+        return (
+            f"Its changed-lines style check is `{settings['style_check']}`, and CI also runs the shared one, {shared}."
+        )
+    return f"Its changed-lines style check is {shared}, which CI also runs on every PR."
 
 
 def house_claude_md(name, settings):
@@ -141,6 +151,7 @@ def managed_files(name, settings, *, has_node, ecosystems):
         ".house/CLAUDE.md": house_claude_md(name, settings),
         ".house/README.md": read_hub("templates/house-README.md").format(hub=HUB_REPO),
         ".house/verify.py": read_hub("tools/verify.py"),
+        SHARED_STYLE_CHECK: read_hub("tools/style_check.py"),
         ".house/style/general.md": read_hub("standards/style/general.md"),
         ".house/style/practice.md": read_hub("standards/style/practice.md"),
         ".house/style/writing.md": read_hub("standards/style/writing.md"),
@@ -198,6 +209,12 @@ def package_ecosystems(target):
     ]
 
 
+def style_settings(settings):
+    """The shared style check's settings for this repo, as lock.json records them for it to read."""
+    style = settings.get("style", {})
+    return {"allow": sorted(style.get("allow", [])), "exclude": sorted(style.get("exclude", []))}
+
+
 def plan_changes(name, settings, target, commit):
     """What sync would write and delete in the target, as (writes, deletes)."""
     files = managed_files(name, settings, has_node=has_package_json(target), ecosystems=package_ecosystems(target))
@@ -217,13 +234,17 @@ def plan_changes(name, settings, target, commit):
         writes["CLAUDE.md"] = with_claude_block(claude_md)
 
     new_hashes = {path: sha256(contents) for path, contents in sorted(files.items())}
-    languages_changed = old_lock.get("languages") != settings["languages"]
-    if writes or deletes or new_hashes != old_lock["files"] or languages_changed:
+    settings_changed = (old_lock.get("languages"), old_lock.get("style")) != (
+        settings["languages"],
+        style_settings(settings),
+    )
+    if writes or deletes or new_hashes != old_lock["files"] or settings_changed:
         lock = {
             "hub": HUB_REPO,
             "commit": commit,
             "repo": name,
             "languages": settings["languages"],
+            "style": style_settings(settings),
             "files": new_hashes,
         }
         writes[LOCK] = json.dumps(lock, indent=2) + "\n"
