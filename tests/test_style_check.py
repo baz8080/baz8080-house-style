@@ -1,0 +1,267 @@
+import os
+import subprocess
+import sys
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+HUB = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(HUB / "tools"))
+
+import style_check  # noqa: E402
+
+
+def names(found):
+    return sorted(message.split("`")[1] for _, message in found if "`" in message)
+
+
+def python(source, allowed=frozenset()):
+    return style_check.python_findings(textwrap.dedent(source), set(allowed))
+
+
+def javascript(source, allowed=frozenset()):
+    return style_check.braced_findings(textwrap.dedent(source), set(allowed), kotlin=False)
+
+
+def kotlin(source, allowed=frozenset()):
+    return style_check.braced_findings(textwrap.dedent(source), set(allowed), kotlin=True)
+
+
+class PythonTest(unittest.TestCase):
+    def test_one_letter_names_are_refused(self):
+        found = python("""
+            def total(a, rows):
+                n = 0
+                with open(rows) as f:
+                    pass
+                try:
+                    pass
+                except OSError as e:
+                    pass
+        """)
+        self.assertEqual(names(found), ["a", "e", "f", "n"])
+
+    def test_comprehensions_lambdas_counters_and_coordinates_are_allowed(self):
+        found = python("""
+            ids = [r.id for r in rows]
+            key = lambda r: r.id
+            for i in range(3):
+                x, y, _ = point
+        """)
+        self.assertEqual(found, [])
+
+    def test_a_walrus_inside_a_one_line_comprehension_is_allowed(self):
+        self.assertEqual(python("found = [c for v in rows if (c := pick(v))]\n"), [])
+
+    def test_a_counter_name_outside_a_loop_is_refused(self):
+        self.assertEqual(names(python("k = 3\n")), ["k"])
+
+    def test_a_name_the_repo_allows_is_not_refused(self):
+        self.assertEqual(python("c = context()\n", allowed={"c"}), [])
+
+    def test_a_comment_naming_a_person_and_a_date_is_refused(self):
+        found = python("""
+            limit = 3  # raised by Barry on 2026-11-03
+            other = 4  # asked @baz8080 2026-11-03
+            fine = 5  # measured on 2026-11-03
+        """)
+        self.assertEqual([line for line, _ in found], [2, 3])
+
+
+class JavaScriptTest(unittest.TestCase):
+    def test_declarations_catch_and_long_callbacks_are_refused(self):
+        found = javascript("""
+            const a = 1;
+            let b, count = 0;
+            try { run(); } catch (e) { report(); }
+            rows.forEach((r) => {
+              total += r.price;
+            });
+            function sum(p, q) {
+              return p + q;
+            }
+        """)
+        self.assertEqual(names(found), ["a", "b", "e", "p", "q", "r"])
+
+    def test_one_line_callbacks_counters_and_destructuring_are_allowed(self):
+        found = javascript("""
+            const ids = rows.map((r) => r.id);
+            const sorted = rows.sort((a, b) => { return a.n - b.n; });
+            for (let i = 0; i < 3; i++) {}
+            for (const k of keys) {}
+            const { a, b } = pair;
+            const wrapped = rows.map((r) =>
+              r.id,
+            );
+        """)
+        self.assertEqual(found, [])
+
+    def test_a_classic_for_counter_may_be_any_letter_but_only_there(self):
+        found = javascript("""
+            for (let n = 2; clash(key, n); n++) {}
+            for (const n of rows) {}
+            let m = 2;
+        """)
+        self.assertEqual(names(found), ["m", "n"])
+
+    def test_a_one_line_callback_before_a_block_and_an_empty_arrow_are_allowed(self):
+        found = javascript("""
+            for (const rel of dirs.sort((a, b) => b.length - a.length)) {
+              run(rel);
+            }
+            button.addEventListener("click", () => {
+              go();
+            });
+            let i = 0;
+        """)
+        self.assertEqual(found, [])
+
+    def test_strings_regexes_and_comments_hide_nothing_and_add_nothing(self):
+        found = javascript("""
+            const label = "const q = 1";
+            const pattern = /const r = 2/g;
+            const half = total / 2; // const s = 3
+            const template = `
+              let t = ${value}
+            `;
+        """)
+        self.assertEqual(found, [])
+
+    def test_typescript_parameters_and_framework_names(self):
+        source = """
+            app.get("/", async (c: Context) => {
+              return c.text("ok");
+            });
+        """
+        self.assertEqual(names(javascript(source)), ["c"])
+        self.assertEqual(javascript(source, allowed={"c"}), [])
+
+    def test_a_comment_naming_a_person_and_a_date_is_refused(self):
+        found = javascript("""
+            // keep the old name, asked by Barry on 2026-10-28
+            /* measured on 2026-10-28 */
+            const total = 1;
+        """)
+        self.assertEqual([line for line, _ in found], [2])
+
+
+class KotlinTest(unittest.TestCase):
+    def test_declarations_catch_parameters_and_long_lambdas_are_refused(self):
+        found = kotlin("""
+            fun total(a: Int, rows: List<Row>): Int {
+                val n = 0
+                val (p, q) = pair
+                try { run() } catch (e: IOException) { report() }
+                rows.forEach { r ->
+                    println(r)
+                }
+                return n
+            }
+        """)
+        self.assertEqual(names(found), ["a", "e", "n", "p", "q", "r"])
+
+    def test_one_line_lambdas_loops_and_strings_are_allowed(self):
+        found = kotlin('''
+            val ids = rows.map { r -> r.id }
+            for (i in 0 until 3) {}
+            for ((k, value) in map) {}
+            val text = """
+                val q = 1
+            """
+            val name = "val r = 2"
+            var i = 0
+        ''')
+        self.assertEqual(found, [])
+
+
+class ChangedLinesTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.repo = Path(self.temp.name)
+        self.git("init", "-q", "-b", "main")
+        self.git("config", "user.email", "test@example.com")
+        self.git("config", "user.name", "test")
+        (self.repo / "old.py").write_text("x0 = 1\nn = 2\n")
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", "base")
+        self.git("switch", "-q", "-c", "branch")
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def git(self, *args):
+        subprocess.run(["git", "-C", str(self.repo), *args], check=True, capture_output=True)
+
+    def run_check(self, *args, script=HUB / "tools" / "style_check.py", cwd=None):
+        return subprocess.run(
+            [sys.executable, str(script), *args],
+            cwd=cwd or self.repo,
+            capture_output=True,
+            text=True,
+            env=os.environ | {"GIT_CONFIG_NOSYSTEM": "1"},
+        )
+
+    def test_only_changed_lines_are_judged(self):
+        (self.repo / "old.py").write_text("x0 = 1\nn = 2\nm = 3\n")
+        result = self.run_check()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("old.py:3: one-letter name `m`", result.stderr)
+        self.assertNotIn("old.py:2", result.stderr)
+
+    def test_an_untracked_file_counts_whole_and_vendor_and_images_are_skipped(self):
+        (self.repo / "new.js").write_text("const q = 1;\n")
+        (self.repo / "vendor").mkdir()
+        (self.repo / "vendor" / "lib.js").write_text("var a=1;\n")
+        (self.repo / "app.min.js").write_text("var b=1;\n")
+        (self.repo / "photo.png").write_bytes(b"\x89PNG\xff\xfe")
+        result = self.run_check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("new.js:1", result.stderr)
+        self.assertNotIn("vendor", result.stderr)
+        self.assertNotIn("min.js", result.stderr)
+
+    def test_a_clean_branch_passes(self):
+        (self.repo / "old.py").write_text("x0 = 1\nn = 2\ntotal = 3\n")
+        self.assertEqual(self.run_check().returncode, 0)
+
+    def test_a_missing_base_cannot_be_checked(self):
+        result = self.run_check("--base", "no-such-ref")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("could not look", result.stderr)
+
+    def test_it_reads_the_same_files_from_a_subdirectory(self):
+        (self.repo / "site").mkdir()
+        (self.repo / "site" / "app.js").write_text("const q = 1;\n")
+        (self.repo / "old.py").write_text("x0 = 1\nn = 2\nm = 3\n")
+        result = self.run_check(cwd=self.repo / "site")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("site/app.js:1", result.stderr)
+        self.assertIn("old.py:3", result.stderr)
+
+    def test_a_file_named_through_a_symlink_to_the_repo_is_found(self):
+        (self.repo / "new.js").write_text("const q = 1;\n")
+        elsewhere = tempfile.TemporaryDirectory()
+        self.addCleanup(elsewhere.cleanup)
+        link = Path(elsewhere.name) / "link"
+        link.symlink_to(self.repo)
+        result = self.run_check(str(link / "new.js"), cwd=link)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("new.js:1", result.stderr)
+
+    def test_a_broken_lock_cannot_be_checked_rather_than_failing_as_findings(self):
+        house = self.repo / ".house"
+        house.mkdir()
+        (house / "style_check.py").write_text((HUB / "tools" / "style_check.py").read_text())
+        (house / "lock.json").write_text("<<<<<<< ours\n")
+        result = self.run_check(script=house / "style_check.py")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("could not look", result.stderr)
+
+    def test_a_file_that_does_not_parse_cannot_be_checked(self):
+        (self.repo / "old.py").write_text("x0 = (\n")
+        self.assertEqual(self.run_check().returncode, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

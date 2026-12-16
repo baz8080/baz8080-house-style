@@ -107,7 +107,33 @@ class SyncTest(unittest.TestCase):
 
     def test_a_repo_without_a_style_check_says_so(self):
         self.sync({"languages": ["python"]})
-        self.assertIn("no changed-lines style check yet", (self.target / ".house/CLAUDE.md").read_text())
+        self.assertIn("style check is `python3 .house/style_check.py`", (self.target / ".house/CLAUDE.md").read_text())
+
+    def test_the_shared_style_check_and_its_settings_reach_the_repo(self):
+        self.sync(PYTHON_REPO | {"style": {"allow": ["c"], "exclude": ["spike/"]}})
+        self.assertTrue((self.target / ".house/style_check.py").exists())
+        lock = json.loads((self.target / ".house/lock.json").read_text())
+        self.assertEqual(lock["style"], {"allow": ["c"], "exclude": ["spike/"]})
+        self.assertIn("python3 .house/style_check.py", (self.target / ".house/CLAUDE.md").read_text())
+
+    def test_changing_only_the_style_settings_rewrites_the_lock(self):
+        self.sync(PYTHON_REPO)
+        writes, _ = self.sync(PYTHON_REPO | {"style": {"allow": ["c"]}})
+        self.assertEqual(list(writes), [".house/lock.json"])
+
+    def test_a_style_slip_in_the_repo_list_stops_the_sync(self):
+        repos = self.target / "repos.toml"
+        for style in (
+            'allow = ["ctx"]',
+            'exclude = "spike/"',
+            'allow = "c"',
+            'exclude = [""]',
+            'skip = ["c"]',
+        ):
+            with self.subTest(style=style):
+                repos.write_text(f'[repos.demo]\nlanguages = ["python"]\nstyle = {{ {style} }}\n')
+                with self.assertRaises(SystemExit):
+                    sync.load_repos(repos)
 
     def test_prettier_extras_are_merged_into_the_shared_config(self):
         (self.target / "package.json").write_text("{}")

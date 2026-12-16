@@ -81,6 +81,8 @@ here.
 - `.house/verify.py` runs in each repo's CI and fails if a house file was edited there, if
   `CLAUDE.md` lost its import, or if the repo set its own line length or lint rules. A rule changes
   here or not at all.
+- `.house/style_check.py` runs in each repo's CI too: one check of the lines a PR changes, in
+  Python, JavaScript, TypeScript and Kotlin, in place of a script per repo.
 - A scheduled workflow in a private repo (it holds the list of repos, some of them private) runs
   the sync and opens a PR in any repo that is behind. `repos.example.toml` shows the list's shape.
 
