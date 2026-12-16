@@ -20,6 +20,7 @@ says so. Reviewers read it commit by commit.
      add `strict=True` blind.
 3. **Prettier** (JS repos with a `package.json`): the sync wrote `.prettierrc.json`. Run
    `npm run format`; if anything changes, that is its own formatting commit.
+
    **Spotless** (Java repos): add the plugin and google-java-format to the root build as
    `.house/style/java.md` shows, as its own commit. Then `./gradlew spotlessApply` as a
    format-only commit listed in `.git-blame-ignore-revs`, and show that `./gradlew build` still
