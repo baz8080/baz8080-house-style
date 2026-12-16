@@ -28,20 +28,17 @@ cookies and load what they need.
 8. **Photos have a budget per kind.** Over it fails, unless a person has marked that photo as
    looked at, recorded in the data.
 
-## Words and links
+## Words
 
 9. **One name per thing.** The site's CLAUDE.md lists the names readers see and the words never
    used for them, with the reason, and a test over the built pages fails on a never-used word.
    Copy says what the data shows, not what it cannot know.
-10. **Never link the domains in `.house/never-link.txt`**: they lapsed and now serve gambling pages.
-    A site that links addresses from its data checks each one, subdomains included, at build, and
-    a test scans every built file for them. A new domain goes in the repo and the hub the same day.
 
 ## Indexing and edges
 
-11. **Before launch every response sends noindex, and `*.pages.dev` always does.** robots.txt and
+10. **Before launch every response sends noindex, and `*.pages.dev` always does.** robots.txt and
     the sitemap are at the host's root. A site under a path on a shared host (GitHub Pages) can't
     put files there, so its sitemap is submitted in Search Console instead.
-12. **Every site has a 404 page.**
-13. **A site about another body's service says "not affiliated with" that body on every page**,
+11. **Every site has a 404 page.**
+12. **A site about another body's service says "not affiliated with" that body on every page**,
     held by a test.
