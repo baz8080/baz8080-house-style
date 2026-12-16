@@ -20,6 +20,10 @@ says so. Reviewers read it commit by commit.
      add `strict=True` blind.
 3. **Prettier** (JS repos with a `package.json`): the sync wrote `.prettierrc.json`. Run
    `npm run format`; if anything changes, that is its own formatting commit.
+   **Spotless** (Java repos): add the plugin and google-java-format to the root build as
+   `.house/style/java.md` shows, as its own commit. Then `./gradlew spotlessApply` as a
+   format-only commit listed in `.git-blame-ignore-revs`, and show that `./gradlew build` and the
+   tests still pass.
 4. **CLAUDE.md**: the sync put the house-style block under the title. Delete the sections the
    house pages now hold (comments, punctuation, review and draft/ready rules), leaving only
    what is particular to this repo. Point at `.house/` where a section used to explain a shared
