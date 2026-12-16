@@ -5,6 +5,6 @@ anything under `.house/` in this repo: change it in {hub}; a sync PR then brings
 This repo's own `CLAUDE.md` and `docs/code-style.md` add to these rules; where a repo page changes
 one, it names the rule and gives the reason.
 
-This repo is written in: {languages}. Its changed-lines style check is `{style_check}`.
+This repo is written in: {languages}. {style_check}
 
 {imports}

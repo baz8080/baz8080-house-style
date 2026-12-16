@@ -71,6 +71,12 @@ def read_hub(relative_path):
     return (HUB / relative_path).read_text()
 
 
+def style_check_line(settings):
+    if "style_check" in settings:
+        return f"Its changed-lines style check is `{settings['style_check']}`."
+    return "It has no changed-lines style check yet: follow the pages by hand until the shared one arrives."
+
+
 def house_claude_md(name, settings):
     languages = settings["languages"]
     imports = ["@style/general.md", "@style/practice.md", "@style/writing.md"]
@@ -82,7 +88,7 @@ def house_claude_md(name, settings):
         hub=HUB_REPO,
         imports="\n".join(imports),
         languages=", ".join(languages),
-        style_check=settings["style_check"],
+        style_check=style_check_line(settings),
     )
 
 
