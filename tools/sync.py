@@ -32,6 +32,7 @@ PAGES = ("models", "sites")
 SKILLS = ("review-effort", "review-guide", "finish-pr")
 LOCK = ".house/lock.json"
 SHARED_STYLE_CHECK = ".house/style_check.py"
+HOUSE_WORKFLOW = ".github/workflows/house.yml"
 BLOCK_BEGIN = f"<!-- house-style:begin - managed by {HUB_REPO}; change it there, not here -->"
 BLOCK_END = "<!-- house-style:end -->"
 CLAUDE_BLOCK = f"{BLOCK_BEGIN}\n@.house/CLAUDE.md\n{BLOCK_END}\n"
@@ -150,6 +151,9 @@ def dependabot_config(settings, ecosystems):
     for ecosystem, directory in updates:
         group = ecosystem + directory.rstrip("/").replace("/", "-")
         parts.append(DEPENDABOT_UPDATE.format(ecosystem=ecosystem, directory=directory, group=group))
+        if (ecosystem, directory) == ("github-actions", "/"):
+            # verify.py refuses any change to house.yml in the repo; the hub moves its actions instead.
+            parts.append(f"    exclude-paths:\n      - {json.dumps(HOUSE_WORKFLOW)}\n")
         ignored = [
             entry
             for entry in ignores
@@ -178,7 +182,7 @@ def managed_files(name, settings, *, has_node, ecosystems):
         ".house/workflow/pull-requests.md": read_hub("standards/workflow/pull-requests.md"),
         ".house/workflow/records.md": read_hub("standards/workflow/records.md"),
         ".house/workflow/sessions.md": read_hub("standards/workflow/sessions.md"),
-        ".github/workflows/house.yml": read_hub("templates/house.yml"),
+        HOUSE_WORKFLOW: read_hub("templates/house.yml"),
         ".github/dependabot.yml": dependabot_config(settings, ecosystems),
     }
     for language in languages:
@@ -255,7 +259,8 @@ def plan_changes(name, settings, target, commit):
     deletes = [path for path in old_lock["files"] if path not in files and (target / path).exists()]
 
     claude_path = target / "CLAUDE.md"
-    claude_md = claude_path.read_text() if claude_path.exists() else ""
+    # A repo with no CLAUDE.md gets one with a title, so the house block isn't its first line.
+    claude_md = claude_path.read_text() if claude_path.exists() else f"# {name}\n"
     if with_claude_block(claude_md) != claude_md:
         writes["CLAUDE.md"] = with_claude_block(claude_md)
 

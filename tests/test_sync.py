@@ -147,6 +147,8 @@ class SyncTest(unittest.TestCase):
         self.sync(PYTHON_REPO)
         config = (self.target / ".github/dependabot.yml").read_text()
         self.assertIn("package-ecosystem: github-actions", config)
+        self.assertIn('exclude-paths:\n      - ".github/workflows/house.yml"', config)
+        self.assertEqual(config.count("exclude-paths"), 1)
         self.assertIn("package-ecosystem: uv", config)
         self.assertNotIn("package-ecosystem: npm", config)
 
@@ -208,9 +210,9 @@ class SyncTest(unittest.TestCase):
         stale = claude_md.replace("@.house/CLAUDE.md", "@old/path.md")
         self.assertEqual(sync.with_claude_block(stale), claude_md)
 
-    def test_claude_block_is_added_to_a_missing_claude_md(self):
-        self.sync(PYTHON_REPO)
-        self.assertEqual((self.target / "CLAUDE.md").read_text(), sync.CLAUDE_BLOCK)
+    def test_a_missing_claude_md_gets_a_title_then_the_block(self):
+        self.sync(PYTHON_REPO, name="demo")
+        self.assertEqual((self.target / "CLAUDE.md").read_text(), "# demo\n\n" + sync.CLAUDE_BLOCK)
 
     def test_ignored_house_files_are_reported_until_tracked(self):
         subprocess.run(["git", "init", "-q", str(self.target)], check=True)
