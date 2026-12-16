@@ -18,7 +18,8 @@ every repo goes to the house-style repo instead.
    - an `i`, `j` or `k` loop counter, or the counter of a classic `for (let n = 2; ...; n++)`
      loop in any letter, and `_` for a value nobody reads;
    - a framework's own short name where the framework uses it everywhere (`c` for Hono's request
-     context), listed in the repo's `docs/code-style.md`.
+     context), listed in the repo's `docs/code-style.md` and in the house-style repo's list of
+     repos (`style.allow`), which is what the shared style check reads.
 
    An error is `error` (or `err` in JS), never `e`. Two-letter codes break the same rule, in
    variables, strings and test fixtures alike: `fixtures`, not `fx`; `"test-open-graph"`, not

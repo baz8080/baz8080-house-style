@@ -66,12 +66,22 @@ def load_repos(repos_path):
         if unknown:
             raise SystemExit(f"repos.toml: {name} has unknown languages {sorted(unknown)}")
         style = settings.get("style", {})
-        allow, exclude = style.get("allow", []), style.get("exclude", [])
-        if set(style) - {"allow", "exclude"} or not all(isinstance(short, str) and len(short) == 1 for short in allow):
-            raise SystemExit(f"repos.toml: {name} style takes allow (one-letter names) and exclude (path prefixes)")
-        if not all(isinstance(prefix, str) and prefix for prefix in exclude):
-            raise SystemExit(f"repos.toml: {name} style exclude must be path prefixes")
+        if not style_is_valid(style):
+            raise SystemExit(
+                f"repos.toml: {name} style takes allow, a list of one-letter names, and exclude, a list of paths"
+            )
     return repos
+
+
+def style_is_valid(style):
+    if not isinstance(style, dict) or set(style) - {"allow", "exclude"}:
+        return False
+    allow, exclude = style.get("allow", []), style.get("exclude", [])
+    # A string would pass the item checks as a list of its characters, and exclude half the repo.
+    if not isinstance(allow, list) or not isinstance(exclude, list):
+        return False
+    one_letter = all(isinstance(short, str) and len(short) == 1 for short in allow)
+    return one_letter and all(isinstance(prefix, str) and prefix for prefix in exclude)
 
 
 def read_hub(relative_path):

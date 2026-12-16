@@ -193,10 +193,10 @@ class ChangedLinesTest(unittest.TestCase):
     def git(self, *args):
         subprocess.run(["git", "-C", str(self.repo), *args], check=True, capture_output=True)
 
-    def run_check(self, *args):
+    def run_check(self, *args, script=HUB / "tools" / "style_check.py", cwd=None):
         return subprocess.run(
-            [sys.executable, str(HUB / "tools" / "style_check.py"), *args],
-            cwd=self.repo,
+            [sys.executable, str(script), *args],
+            cwd=cwd or self.repo,
             capture_output=True,
             text=True,
             env=os.environ | {"GIT_CONFIG_NOSYSTEM": "1"},
@@ -228,6 +228,24 @@ class ChangedLinesTest(unittest.TestCase):
     def test_a_missing_base_cannot_be_checked(self):
         result = self.run_check("--base", "no-such-ref")
         self.assertEqual(result.returncode, 2)
+        self.assertIn("could not look", result.stderr)
+
+    def test_it_reads_the_same_files_from_a_subdirectory(self):
+        (self.repo / "site").mkdir()
+        (self.repo / "site" / "app.js").write_text("const q = 1;\n")
+        (self.repo / "old.py").write_text("x0 = 1\nn = 2\nm = 3\n")
+        result = self.run_check(cwd=self.repo / "site")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("site/app.js:1", result.stderr)
+        self.assertIn("old.py:3", result.stderr)
+
+    def test_a_broken_lock_cannot_be_checked_rather_than_failing_as_findings(self):
+        house = self.repo / ".house"
+        house.mkdir()
+        (house / "style_check.py").write_text((HUB / "tools" / "style_check.py").read_text())
+        (house / "lock.json").write_text("<<<<<<< ours\n")
+        result = self.run_check(script=house / "style_check.py")
+        self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn("could not look", result.stderr)
 
     def test_a_file_that_does_not_parse_cannot_be_checked(self):

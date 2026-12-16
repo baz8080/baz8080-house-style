@@ -101,9 +101,17 @@ class SyncTest(unittest.TestCase):
 
     def test_a_style_slip_in_the_repo_list_stops_the_sync(self):
         repos = self.target / "repos.toml"
-        repos.write_text('[repos.demo]\nlanguages = ["python"]\nstyle = { allow = ["ctx"] }\n')
-        with self.assertRaises(SystemExit):
-            sync.load_repos(repos)
+        for style in (
+            'allow = ["ctx"]',
+            'exclude = "spike/"',
+            'allow = "c"',
+            'exclude = [""]',
+            'skip = ["c"]',
+        ):
+            with self.subTest(style=style):
+                repos.write_text(f'[repos.demo]\nlanguages = ["python"]\nstyle = {{ {style} }}\n')
+                with self.assertRaises(SystemExit):
+                    sync.load_repos(repos)
 
     def test_prettier_extras_are_merged_into_the_shared_config(self):
         (self.target / "package.json").write_text("{}")

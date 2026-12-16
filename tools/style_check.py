@@ -126,7 +126,8 @@ def python_findings(source, allowed):
     try:
         tree = ast.parse(source)
     except SyntaxError as error:
-        raise CannotLook(f"could not parse: {error}") from error
+        version = f"{sys.version_info.major}.{sys.version_info.minor}"
+        raise CannotLook(f"Python {version} could not parse it (CI uses 3.14): {error}") from error
     one_liners, loop_targets = set(), set()
     for node in ast.walk(tree):
         if isinstance(node, ast.comprehension):
@@ -339,7 +340,8 @@ def braced_findings(source, allowed, kotlin):
     code, comments = mask(source, kotlin=kotlin)
     line_findings = kotlin_line_findings if kotlin else javascript_line_findings
     found = []
-    for number, (line, comment) in enumerate(zip(code, comments, strict=True), 1):
+    # Not zip(strict=True): a session's own python3 may be older than 3.10, and mask() keeps the lists equal.
+    for number, (line, comment) in enumerate(zip(code, comments), 1):  # noqa: B905
         found += [(number, message) for message in line_findings(line, allowed)]
         if comment and _PERSON_DATE.search(comment):
             found.append((number, PERSON_DATE_MESSAGE))
@@ -369,11 +371,19 @@ def main(argv):
     parser.add_argument("files", nargs="*", help="limit the check to these files")
     args = parser.parse_args(argv)
     try:
+        # git diff names files from the top of the repo, so read them from there too.
+        top = git("rev-parse", "--show-toplevel").strip()
+        files = [os.path.relpath(os.path.abspath(path), top) for path in args.files]
+        os.chdir(top)
         allowed, excludes = repo_settings()
         base = args.base or default_base()
-        report = check(changed_lines(base, [os.path.relpath(path) for path in args.files], excludes), allowed)
-    except (CannotLook, OSError, UnicodeDecodeError) as error:
+        report = check(changed_lines(base, files, excludes), allowed)
+    except CannotLook as error:
         print(f"style check could not look: {error}", file=sys.stderr)
+        return 2
+    except Exception as error:
+        # Exit 1 means findings, so anything unforeseen (a broken lock.json, a file too deep for ast) is a 2.
+        print(f"style check could not look: {error!r}", file=sys.stderr)
         return 2
     if report:
         print("\n".join(report), file=sys.stderr)
