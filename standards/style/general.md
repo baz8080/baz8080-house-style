@@ -15,9 +15,11 @@ every repo goes to the house-style repo instead.
 1. **Names say what a thing is.** No one-letter names, except:
    - inside a comprehension, lambda or callback short enough to read at a glance
      (`[outage.id for outage in outages]` is best; `.map((x) => x.id)` is fine);
-   - an `i`, `j` or `k` loop counter, and `_` for a value nobody reads;
+   - an `i`, `j` or `k` loop counter, or the counter of a classic `for (let n = 2; ...; n++)`
+     loop in any letter, and `_` for a value nobody reads;
    - a framework's own short name where the framework uses it everywhere (`c` for Hono's request
-     context), listed in the repo's `docs/code-style.md`.
+     context), listed in the repo's `docs/code-style.md` and in the house-style repo's list of
+     repos (`style.allow`), which is what the shared style check reads.
 
    An error is `error` (or `err` in JS), never `e`. Two-letter codes break the same rule, in
    variables, strings and test fixtures alike: `fixtures`, not `fx`; `"test-open-graph"`, not
@@ -74,10 +76,13 @@ otherwise be refactored away.
 
 - The formatter for each language, checked in CI and run on every file Claude edits by the
   repo's edit hook.
-- The repo's style check, which reads only the lines a branch adds or changes and refuses
-  one-letter names and comments naming a person and a date. It exits 1 on findings and 2 when it
-  could not look. Base: the merge's first parent in a PR's CI run, else the merge-base with the
-  newer of `main` and `origin/main`. Each repo still has its own check, and one may refuse a name
-  general 1 allows (`k`, `x`, `y`). Then widen the check's allowlist, with a test, in that PR.
+- The shared style check, `.house/style_check.py`, which reads only the lines a branch adds or
+  changes, in Python, JavaScript, TypeScript and Kotlin, and refuses one-letter names (rule 1) and
+  comments naming a person and a date. It exits 1 on findings and 2 when it could not look. Base:
+  `--base HEAD^1` (the merge's first parent) in a PR's CI run, else the merge-base with the newer
+  of `main` and `origin/main`. Every repo's CI runs it. A name a repo may use on purpose (a
+  framework's short name) is allowed in the house-style repo's list of repos, not in the code.
+- A repo's own style check, where it has one, may refuse more (two-letter names, em dashes). It
+  runs beside the shared one, and is retired once the shared one covers what it does.
 - Review: `/simplify` against these pages in every review round (see `workflow/pull-requests.md`).
   It catches what the check cannot: two-letter codes, function length, a missed shared helper.
