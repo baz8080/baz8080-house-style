@@ -1,16 +1,24 @@
 #!/usr/bin/env bash
 # Run inside a target repo's checkout after tools/sync.py has written to it. Commits any change to
 # the house-style/sync branch and opens or updates that repo's sync PR.
-#   open-sync-pr.sh <owner/repo> <hub commit> <hub checkout>
+#   open-sync-pr.sh <owner/repo> <hub commit> <hub checkout> [<labels, comma-separated>]
+# Labels are on the PR before any CI run starts: a repo's CI can pick its runner by label, and adding
+# a label later starts no run.
 set -euo pipefail
 target_repo="$1"
 hub_commit="$2"
 hub_dir="$3"
+labels="${4:-}"
 branch="house-style/sync"
 
 if [ -z "$(git status --porcelain)" ]; then
   echo "$target_repo is up to date"
   exit 0
+fi
+
+existing=$(gh pr list --repo "$target_repo" --head "$branch" --state open --json number --jq '.[0].number // empty')
+if [ -n "$existing" ] && [ -n "$labels" ]; then
+  gh pr edit "$existing" --repo "$target_repo" --add-label "$labels"
 fi
 
 git config user.name "house-style sync"
@@ -34,9 +42,14 @@ $changes
 BODY
 )
 
-existing=$(gh pr list --repo "$target_repo" --head "$branch" --state open --json number --jq '.[0].number // empty')
+title="House style: sync to ${hub_commit:0:7}"
 if [ -n "$existing" ]; then
-  gh pr edit "$existing" --repo "$target_repo" --title "House style: sync to ${hub_commit:0:7}" --body "$body"
+  gh pr edit "$existing" --repo "$target_repo" --title "$title" --body "$body"
+elif [ -n "$labels" ]; then
+  # Opened as a draft, labelled, then marked ready, so the run that counts sees the labels.
+  url=$(gh pr create --repo "$target_repo" --head "$branch" --title "$title" --body "$body" --draft)
+  gh pr edit "$url" --add-label "$labels"
+  gh pr ready "$url"
 else
-  gh pr create --repo "$target_repo" --head "$branch" --title "House style: sync to ${hub_commit:0:7}" --body "$body"
+  gh pr create --repo "$target_repo" --head "$branch" --title "$title" --body "$body"
 fi

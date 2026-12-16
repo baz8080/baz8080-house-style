@@ -179,6 +179,17 @@ class SyncTest(unittest.TestCase):
                 files = sync.managed_files(name, settings, has_node=True, ecosystems=ecosystems)
                 self.assertIn(".house/verify.py", files)
 
+    def test_the_ci_matrix_carries_each_repo_sync_pr_labels(self):
+        result = subprocess.run(
+            [sys.executable, str(HUB / "tools" / "sync.py"), "--repos", str(HUB / "repos.example.toml"), "--list-json"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        labels = {repo["name"]: repo["labels"] for repo in json.loads(result.stdout)}
+        self.assertEqual(labels["example-web"], "ci-mac")
+        self.assertEqual(labels["example-site"], "")
+
 
 class VerifyTest(unittest.TestCase):
     def setUp(self):
