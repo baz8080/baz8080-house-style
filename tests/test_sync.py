@@ -105,6 +105,10 @@ class SyncTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             sync.load_repos(repos)
 
+    def test_a_repo_without_a_style_check_says_so(self):
+        self.sync({"languages": ["python"]})
+        self.assertIn("no changed-lines style check yet", (self.target / ".house/CLAUDE.md").read_text())
+
     def test_prettier_extras_are_merged_into_the_shared_config(self):
         (self.target / "package.json").write_text("{}")
         self.sync(JS_REPO)
@@ -200,6 +204,23 @@ class SyncTest(unittest.TestCase):
                 ecosystems = ["github-actions"] + [ecosystem for ecosystem, _ in sync.DEPENDABOT_MANIFESTS]
                 files = sync.managed_files(name, settings, has_node=True, ecosystems=ecosystems)
                 self.assertIn(".house/verify.py", files)
+
+    def test_the_ci_matrix_carries_each_repo_sync_pr_labels(self):
+        result = subprocess.run(
+            [sys.executable, str(HUB / "tools" / "sync.py"), "--repos", str(HUB / "repos.example.toml"), "--list-json"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        labels = {repo["name"]: repo["labels"] for repo in json.loads(result.stdout)}
+        self.assertEqual(labels["example-web"], "ci-mac")
+        self.assertEqual(labels["example-site"], "")
+
+    def test_sync_pr_labels_must_be_a_list(self):
+        repos = Path(self.temp.name) / "repos.toml"
+        repos.write_text('[repos.demo]\nlanguages = ["python"]\nsync_pr_labels = "ci-mac"\n')
+        with self.assertRaises(SystemExit):
+            sync.load_repos(repos)
 
 
 class VerifyTest(unittest.TestCase):

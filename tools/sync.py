@@ -70,11 +70,20 @@ def load_repos(repos_path):
         unknown = set(settings.get("pages", [])) - set(PAGES)
         if unknown:
             raise SystemExit(f"repos.toml: {name} has unknown pages {sorted(unknown)}")
+        labels = settings.get("sync_pr_labels", [])
+        if not isinstance(labels, list) or not all(isinstance(label, str) and "," not in label for label in labels):
+            raise SystemExit(f"repos.toml: {name} sync_pr_labels must be a list of labels without commas")
     return repos
 
 
 def read_hub(relative_path):
     return (HUB / relative_path).read_text()
+
+
+def style_check_line(settings):
+    if "style_check" in settings:
+        return f"Its changed-lines style check is `{settings['style_check']}`."
+    return "It has no changed-lines style check yet: follow the pages by hand until the shared one arrives."
 
 
 def house_claude_md(name, settings):
@@ -89,7 +98,7 @@ def house_claude_md(name, settings):
         hub=HUB_REPO,
         imports="\n".join(imports),
         languages=", ".join(languages),
-        style_check=settings["style_check"],
+        style_check=style_check_line(settings),
     )
 
 
@@ -271,7 +280,12 @@ def main():
     repos = load_repos(args.repos)
     if args.list_json:
         matrix = [
-            {"name": name, "github": f"{OWNER}/{settings.get('github', name)}"} for name, settings in repos.items()
+            {
+                "name": name,
+                "github": f"{OWNER}/{settings.get('github', name)}",
+                "labels": ",".join(settings.get("sync_pr_labels", [])),
+            }
+            for name, settings in repos.items()
         ]
         print(json.dumps(matrix))
         return 0
