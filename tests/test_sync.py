@@ -19,6 +19,9 @@ JS_REPO = {
 }
 GOOD_PR_BODY = """Fixes the thing.
 
+## New words
+None
+
 ## Review summary
 - **First review:** medium, a normal change.
 - **Second review:** low on the fixes.
@@ -355,6 +358,12 @@ class VerifyTest(unittest.TestCase):
             with self.subTest(author=author, marked=bool(body)):
                 env = {"PR_BODY": body, "PR_AUTHOR": author}
                 self.assertEqual(run_verify(self.target, "--pr-body", env=env).returncode, expected)
+
+    def test_a_pr_body_without_new_words_fails(self):
+        body = GOOD_PR_BODY.replace("## New words", "")
+        result = run_verify(self.target, "--pr-body", env={"PR_BODY": body})
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("New words", result.stdout)
 
     def test_a_pr_body_without_where_to_look_or_simplify_fails(self):
         body = GOOD_PR_BODY.split("## Where to look")[0].replace("**Simplify:**", "")
