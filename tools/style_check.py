@@ -29,13 +29,12 @@ PYTHON = (".py",)
 JAVASCRIPT = (".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx")
 KOTLIN = (".kt", ".kts")
 SUFFIXES = PYTHON + JAVASCRIPT + KOTLIN
-# Third-party and generated code is never ours to rename.
-EXCLUDED_PARTS = ("vendor", "node_modules", ".house")
+# Third-party and generated code is never ours to rename or fix; Gradle writes gradlew.
+EXCLUDED_PARTS = ("vendor", "node_modules", ".house", "gradlew")
 EXCLUDED_SUFFIXES = (".min.js",)
-# Gradle writes gradlew, so it is never ours to fix.
-GENERATED_SCRIPTS = ("gradlew",)
 _SHEBANG = re.compile(r"#!\s*/(?:usr/)?bin/(?:env\s+)?(?:ba|da)?sh\b")
-# SC2329 calls a trap handler "never invoked" whenever the script's last line is an exit (0.11 and 0.12).
+# SC2329 calls a trap handler "never invoked" whenever the script's last line is an exit, in 0.11 and
+# 0.12; try dropping this when house.yml's shellcheck pin moves.
 SHELLCHECK = ("shellcheck", "--format=gcc", "--exclude=SC2329")
 # general 1: `_` for a value nobody reads, and plane coordinates.
 ALWAYS_ALLOWED = {"_", "x", "y", "z"}
@@ -113,13 +112,17 @@ def is_checked(path, excludes):
 def is_script(path, excludes):
     """A .sh file, or a file with no suffix that starts with an sh or bash shebang."""
     script = Path(path)
-    if is_excluded(path, excludes) or script.name in GENERATED_SCRIPTS or not script.is_file():
+    if is_excluded(path, excludes) or not script.is_file():
         return False
     if script.suffix:
         return script.suffix == ".sh"
     with open(script, "rb") as file:
         first_line = file.readline().decode("utf-8", "replace")
     return bool(_SHEBANG.match(first_line))
+
+
+def untracked(files):
+    return git("ls-files", "--others", "--exclude-standard", "--", *files).splitlines()
 
 
 def changed_lines(base, files, excludes):
@@ -132,7 +135,7 @@ def changed_lines(base, files, excludes):
         elif path and (hunk := _HUNK.match(line)):
             start, count = int(hunk.group(1)), int(hunk.group(2) or 1)
             changed.setdefault(path, set()).update(range(start, start + count))
-    for path in git("ls-files", "--others", "--exclude-standard", "--", *files).splitlines():
+    for path in untracked(files):
         if not is_checked(path, excludes):
             continue
         with open(path, encoding="utf-8") as file:
@@ -142,7 +145,7 @@ def changed_lines(base, files, excludes):
 
 def changed_scripts(base, files, excludes):
     named = git("diff", "--name-only", "--diff-filter=d", "--no-ext-diff", base, "--", *files).splitlines()
-    named += git("ls-files", "--others", "--exclude-standard", "--", *files).splitlines()
+    named += untracked(files)
     return sorted({path for path in named if is_script(path, excludes)})
 
 

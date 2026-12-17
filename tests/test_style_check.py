@@ -307,7 +307,11 @@ class ChangedLinesTest(unittest.TestCase):
         result = self.run_check(path=tools.name)
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn("shellcheck is not installed", result.stderr)
-        (self.repo / "run.sh").unlink()
+
+    def test_a_branch_that_changes_no_script_needs_no_shellcheck(self):
+        tools = tempfile.TemporaryDirectory()
+        self.addCleanup(tools.cleanup)
+        (Path(tools.name) / "git").symlink_to(shutil.which("git"))
         self.assertEqual(self.run_check(path=tools.name).returncode, 0)
 
 
