@@ -1,4 +1,5 @@
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -10,6 +11,10 @@ HUB = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HUB / "tools"))
 
 import style_check  # noqa: E402
+
+HAS_SHELLCHECK = shutil.which("shellcheck") is not None
+NO_SHELLCHECK = "shellcheck is not installed: pipx install shellcheck-py, then run the tests again"
+UNQUOTED = "#!/usr/bin/env bash\nset -euo pipefail\nrm $1\n"
 
 
 def names(found):
@@ -193,13 +198,16 @@ class ChangedLinesTest(unittest.TestCase):
     def git(self, *args):
         subprocess.run(["git", "-C", str(self.repo), *args], check=True, capture_output=True)
 
-    def run_check(self, *args, script=HUB / "tools" / "style_check.py", cwd=None):
+    def run_check(self, *args, script=HUB / "tools" / "style_check.py", cwd=None, path=None):
+        env = os.environ | {"GIT_CONFIG_NOSYSTEM": "1"}
+        if path is not None:
+            env["PATH"] = path
         return subprocess.run(
             [sys.executable, str(script), *args],
             cwd=cwd or self.repo,
             capture_output=True,
             text=True,
-            env=os.environ | {"GIT_CONFIG_NOSYSTEM": "1"},
+            env=env,
         )
 
     def test_only_changed_lines_are_judged(self):
@@ -261,6 +269,50 @@ class ChangedLinesTest(unittest.TestCase):
     def test_a_file_that_does_not_parse_cannot_be_checked(self):
         (self.repo / "old.py").write_text("x0 = (\n")
         self.assertEqual(self.run_check().returncode, 2)
+
+    @unittest.skipUnless(HAS_SHELLCHECK, NO_SHELLCHECK)
+    def test_a_changed_script_must_pass_shellcheck(self):
+        (self.repo / "run.sh").write_text(UNQUOTED)
+        result = self.run_check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("run.sh:3:", result.stderr)
+        self.assertIn("SC2086", result.stderr)
+
+    @unittest.skipUnless(HAS_SHELLCHECK, NO_SHELLCHECK)
+    def test_a_script_is_known_by_its_shebang_and_gradlew_is_skipped(self):
+        (self.repo / "transcribe").write_text(UNQUOTED.replace("/usr/bin/env bash", "/bin/sh"))
+        (self.repo / "gradlew").write_text(UNQUOTED)
+        (self.repo / "notes").write_text("rm $1\n")
+        result = self.run_check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("transcribe:3:", result.stderr)
+        self.assertNotIn("gradlew", result.stderr)
+        self.assertNotIn("notes", result.stderr)
+
+    @unittest.skipUnless(HAS_SHELLCHECK, NO_SHELLCHECK)
+    def test_an_unchanged_script_and_a_trap_before_an_exit_pass(self):
+        (self.repo / "old.sh").write_text(UNQUOTED)
+        self.git("add", "old.sh")
+        self.git("commit", "-q", "-m", "an old script")
+        trap = "#!/usr/bin/env bash\nset -euo pipefail\ncleanup() {\n  echo bye\n}\ntrap cleanup EXIT\nexit 0\n"
+        (self.repo / "trap.sh").write_text(trap)
+        result = self.run_check("--base", "HEAD")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_a_changed_script_without_shellcheck_cannot_be_checked(self):
+        tools = tempfile.TemporaryDirectory()
+        self.addCleanup(tools.cleanup)
+        (Path(tools.name) / "git").symlink_to(shutil.which("git"))
+        (self.repo / "run.sh").write_text(UNQUOTED)
+        result = self.run_check(path=tools.name)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("shellcheck is not installed", result.stderr)
+
+    def test_a_branch_that_changes_no_script_needs_no_shellcheck(self):
+        tools = tempfile.TemporaryDirectory()
+        self.addCleanup(tools.cleanup)
+        (Path(tools.name) / "git").symlink_to(shutil.which("git"))
+        self.assertEqual(self.run_check(path=tools.name).returncode, 0)
 
 
 if __name__ == "__main__":
