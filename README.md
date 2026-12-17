@@ -54,13 +54,13 @@ These pages are the rules, written so an agent can follow them and a review can 
 | Page | Covers |
 |---|---|
 | [general.md](standards/style/general.md) | Every language: names, fields, shared helpers, function size, comments, dead code, changing code safely |
-| [practice.md](standards/style/practice.md) | Every language: what tests must hold, how outside data fails safely, where stored data lives and how it is written, secrets, dates and times |
-| [writing.md](standards/style/writing.md) | Prose in code, docs, commits and replies: punctuation, tone, putting a decision to me |
+| [practice.md](standards/style/practice.md) | Every language: what tests must hold, how outside data fails safely, where stored data lives and how it is written, secrets, shell scripts, dates and times |
+| [writing.md](standards/style/writing.md) | Prose in code, docs, commits and replies: punctuation, commit messages, tone, putting a decision to me |
 | [python.md](standards/style/python.md) | ruff, uv, and what Python adds |
 | [kotlin.md](standards/style/kotlin.md) | ktlint, and what Kotlin adds |
 | [java.md](standards/style/java.md) | google-java-format through Spotless, Gradle, and what Java adds |
 | [javascript.md](standards/style/javascript.md) | Prettier, JS, TypeScript and Node |
-| [html-css.md](standards/style/html-css.md) | Templates, escaping, shared CSS looks, the cascade trap |
+| [html-css.md](standards/style/html-css.md) | Templates, escaping, accessibility, shared CSS looks, the cascade trap |
 | [models.md](standards/style/models.md) | Repos that call a model: who pays for which job, keys, spend, prompt versions, timeouts, tests |
 | [sites.md](standards/style/sites.md) | Repos with a public site: visitor privacy, page weight, reader words, indexing |
 
