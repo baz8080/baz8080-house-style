@@ -112,8 +112,8 @@ def main():
             return 0
         return report(
             pr_body_findings(body),
-            "Run the finish-pr skill (or /review-effort, /simplify, then /review-guide) and put "
-            "its sections in the PR description. See .house/workflow/pull-requests.md.",
+            "Run the finish-pr skill (or /review-effort, /simplify, the words check, then /review-guide) "
+            "and put its sections in the PR description. See .house/workflow/pull-requests.md.",
         )
 
     try:
