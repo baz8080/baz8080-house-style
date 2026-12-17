@@ -5,7 +5,8 @@
     python3 .house/style_check.py FILE ...        # only these files
 
 Reads Python, JavaScript, TypeScript and Kotlin. Only lines the branch adds or changes are judged,
-so existing code never fails it, and an untracked file counts whole. Exits 0 clean, 1 with
+so existing code never fails it, and an untracked file counts whole. A shell script the branch
+changes is run through shellcheck whole (practice.md, Shell scripts). Exits 0 clean, 1 with
 findings, 2 when it could not look. A repo's extra allowed names and excluded paths come from
 .house/lock.json, written from the house-style repo's list of repos. Copied here from the
 house-style repo, which is where any change to it is made.
@@ -17,6 +18,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tokenize
@@ -30,6 +32,11 @@ SUFFIXES = PYTHON + JAVASCRIPT + KOTLIN
 # Third-party and generated code is never ours to rename.
 EXCLUDED_PARTS = ("vendor", "node_modules", ".house")
 EXCLUDED_SUFFIXES = (".min.js",)
+# Gradle writes gradlew, so it is never ours to fix.
+GENERATED_SCRIPTS = ("gradlew",)
+_SHEBANG = re.compile(r"#!\s*/(?:usr/)?bin/(?:env\s+)?(?:ba|da)?sh\b")
+# SC2329 calls a trap handler "never invoked" whenever the script's last line is an exit (0.11 and 0.12).
+SHELLCHECK = ("shellcheck", "--format=gcc", "--exclude=SC2329")
 # general 1: `_` for a value nobody reads, and plane coordinates.
 ALWAYS_ALLOWED = {"_", "x", "y", "z"}
 LOOP_COUNTERS = {"i", "j", "k"}
@@ -93,14 +100,26 @@ def repo_settings():
     return set(style.get("allow", [])), tuple(style.get("exclude", []))
 
 
-def is_checked(path, excludes):
-    parts = Path(path).parts
-    return (
-        path.endswith(SUFFIXES)
-        and not path.endswith(EXCLUDED_SUFFIXES)
-        and not any(part in EXCLUDED_PARTS for part in parts)
-        and not any(path.startswith(prefix) for prefix in excludes)
+def is_excluded(path, excludes):
+    return any(part in EXCLUDED_PARTS for part in Path(path).parts) or any(
+        path.startswith(prefix) for prefix in excludes
     )
+
+
+def is_checked(path, excludes):
+    return path.endswith(SUFFIXES) and not path.endswith(EXCLUDED_SUFFIXES) and not is_excluded(path, excludes)
+
+
+def is_script(path, excludes):
+    """A .sh file, or a file with no suffix that starts with an sh or bash shebang."""
+    script = Path(path)
+    if is_excluded(path, excludes) or script.name in GENERATED_SCRIPTS or not script.is_file():
+        return False
+    if script.suffix:
+        return script.suffix == ".sh"
+    with open(script, "rb") as file:
+        first_line = file.readline().decode("utf-8", "replace")
+    return bool(_SHEBANG.match(first_line))
 
 
 def changed_lines(base, files, excludes):
@@ -119,6 +138,26 @@ def changed_lines(base, files, excludes):
         with open(path, encoding="utf-8") as file:
             changed[path] = set(range(1, sum(1 for _ in file) + 1))
     return {path: lines for path, lines in changed.items() if lines and is_checked(path, excludes)}
+
+
+def changed_scripts(base, files, excludes):
+    named = git("diff", "--name-only", "--diff-filter=d", "--no-ext-diff", base, "--", *files).splitlines()
+    named += git("ls-files", "--others", "--exclude-standard", "--", *files).splitlines()
+    return sorted({path for path in named if is_script(path, excludes)})
+
+
+def shell_findings(scripts):
+    if not scripts:
+        return []
+    if shutil.which("shellcheck") is None:
+        raise CannotLook(
+            f"shellcheck is not installed, and these changed scripts need it: {', '.join(scripts)}."
+            " Install it with apt install shellcheck, brew install shellcheck or pipx install shellcheck-py"
+        )
+    result = subprocess.run([*SHELLCHECK, *scripts], capture_output=True, text=True)
+    if result.returncode not in (0, 1):
+        raise CannotLook(f"shellcheck: {result.stderr.strip()}")
+    return result.stdout.splitlines()
 
 
 def refused(name, allowed, loop_variable=False):
@@ -372,6 +411,7 @@ def main(argv):
         allowed, excludes = repo_settings()
         base = args.base or default_base()
         report = check(changed_lines(base, files, excludes), allowed)
+        report += shell_findings(changed_scripts(base, files, excludes))
     except CannotLook as error:
         print(f"style check could not look: {error}", file=sys.stderr)
         return 2
@@ -382,7 +422,8 @@ def main(argv):
     if report:
         print("\n".join(report), file=sys.stderr)
         print(
-            "\nThe house rules (.house/style/general.md, rule 1 and Comments) refuse these on changed lines."
+            "\nThe house rules (.house/style/general.md, rule 1 and Comments) refuse these on changed lines,"
+            " and practice.md (Shell scripts) asks a changed script to pass shellcheck."
             " A name the repo allows on purpose goes in the house-style repo's list, with the reason.",
             file=sys.stderr,
         )
