@@ -7,7 +7,7 @@ copied into every repo I work on, so every session follows them, local or in the
 ## The loop
 
 Every change goes on a branch and through a draft PR. When the work is done, before the PR is
-marked ready, the `finish-pr` skill runs three steps in order:
+marked ready, the `finish-pr` skill runs four steps in order:
 
 1. **[`review-effort`](skills/review-effort/SKILL.md)** picks how hard to review from the size and
    risk of the diff: one low review for a small, well-understood change; medium then low for a
@@ -15,7 +15,10 @@ marked ready, the `finish-pr` skill runs three steps in order:
    more than two rounds; after that it hands back to me with what's left.
 2. **`/simplify`** runs in every review round, against the style pages below. Reviews look for
    bugs; this looks for code that is harder to read than it needs to be.
-3. **[`review-guide`](skills/review-guide/SKILL.md)** ends the PR description with a **Where to
+3. **The words check** runs in every review round too. A fresh reader gets the new and changed
+   words and [writing.md](standards/style/writing.md), but not the code. It flags any line a
+   person wouldn't say. The PR lists these words under **New words**, so I can read them first.
+4. **[`review-guide`](skills/review-guide/SKILL.md)** ends the PR description with a **Where to
    look** section that sorts the diff by how much a person needs to see it:
 
    ```
