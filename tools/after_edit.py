@@ -108,12 +108,20 @@ def format_file(top, path):
     return None
 
 
-def check_commands(top, own_check):
+def is_read_by_shared_check(path, excludes):
+    return style_check.is_checked(path, excludes) or style_check.is_script(path, excludes)
+
+
+def check_commands(top, relative_path, settings):
     """The commands for the shared style check, then the repo's own if it has one."""
-    # The repo's Python may be newer than the system one, which then can't parse its code.
-    python = top / ".venv" / "bin" / "python"
-    commands = [[str(python) if python.exists() else sys.executable, str(top / ".house" / "style_check.py")]]
-    return commands + ([shlex.split(own_check)] if own_check else [])
+    commands = []
+    if is_read_by_shared_check(relative_path, settings.excludes):
+        # The repo's Python may be newer than the system one, which then can't parse its code.
+        python = top / ".venv" / "bin" / "python"
+        commands.append([str(python) if python.exists() else sys.executable, str(top / ".house" / "style_check.py")])
+    if settings.own_check:
+        commands.append(shlex.split(settings.own_check))
+    return [[*command, relative_path] for command in commands]
 
 
 def main():
@@ -124,14 +132,14 @@ def main():
     os.chdir(top)
     relative_path = str(path.relative_to(top))
     settings = style_check.repo_settings(top / ".house" / "lock.json")
-    if not any(judges(relative_path, settings.excludes) for judges in (style_check.is_checked, style_check.is_script)):
+    if style_check.is_excluded(relative_path, settings.excludes):
         return 0
     findings, trouble = [], []
     formatted = format_file(top, path)
     if formatted and formatted.status != 0:
         trouble.append(formatted.message)
-    for command in check_commands(top, settings.own_check):
-        checked = run([*command, relative_path], top)
+    for command in check_commands(top, relative_path, settings):
+        checked = run(command, top)
         if checked.status == 1:
             findings.append(checked.message)
         elif checked.status != 0:

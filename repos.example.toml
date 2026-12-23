@@ -9,7 +9,8 @@
 # reason beside it. The edit hook runs the shared check, .house/style_check.py, then this one with
 # the edited file's path. Exit 1 means findings. A new repo leaves it out.
 # style changes the shared check for one repo. allow lists the short names the repo may use, such
-# as a framework's own (general 1). exclude lists the paths to skip, by how they start.
+# as a framework's own (general 1). exclude lists the paths to skip, by how they start;
+# the edit hook leaves those alone too.
 # refuse_dashes = true refuses an em dash anywhere on a changed line, in Markdown and shell scripts
 # too. Without it, only comments are checked for em dashes.
 # github is the repo's name on GitHub when it differs from the key.

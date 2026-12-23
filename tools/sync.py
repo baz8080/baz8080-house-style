@@ -36,10 +36,11 @@ LOCK = ".house/lock.json"
 SHARED_STYLE_CHECK = ".house/style_check.py"
 CLAUDE_SETTINGS = ".claude/settings.json"
 EDIT_HOOK_SCRIPT = ".house/after_edit.py"
-# Longer than the hook's own limits on formatting and checking one file.
+# The timeout is longer than the hook's own limits on formatting and checking one file. -B keeps Python from
+# leaving a __pycache__ in .house/.
 EDIT_HOOK = {
     "matcher": "Edit|Write|MultiEdit",
-    "hooks": [{"type": "command", "command": f'python3 "$CLAUDE_PROJECT_DIR/{EDIT_HOOK_SCRIPT}"', "timeout": 200}],
+    "hooks": [{"type": "command", "command": f'python3 -B "$CLAUDE_PROJECT_DIR/{EDIT_HOOK_SCRIPT}"', "timeout": 200}],
 }
 HOUSE_WORKFLOW = ".github/workflows/house.yml"
 BLOCK_BEGIN = f"<!-- house-style:begin - managed by {HUB_REPO}; change it there, not here -->"

@@ -8,6 +8,10 @@ import unittest
 from pathlib import Path
 
 HUB = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(HUB / "tools"))
+
+import sync  # noqa: E402
+
 # Stands in for a formatter: notes its arguments, then puts a marker line at the end of the file.
 FORMATTER = """#!/bin/sh
 echo "$PWD: $0 $*" >> "$FORMATTER_LOG"
@@ -55,15 +59,15 @@ class AfterEditTest(unittest.TestCase):
         return self.run_hook(json.dumps({"tool_input": {"file_path": str(path)}}))
 
     def run_hook(self, event):
-        # Only git's own folder and sh on the PATH, so no formatter from this machine runs.
+        # Only these three on the PATH, so no formatter from this machine runs.
         tools = self.root / "tools"
         tools.mkdir(exist_ok=True)
-        for tool in ("git", "sh"):
+        for tool in ("git", "sh", "python3"):
             if not (tools / tool).exists():
                 (tools / tool).symlink_to(shutil.which(tool))
-        env = os.environ | {"PATH": str(tools), "FORMATTER_LOG": str(self.log)}
+        env = os.environ | {"PATH": str(tools), "FORMATTER_LOG": str(self.log), "CLAUDE_PROJECT_DIR": str(self.repo)}
         return subprocess.run(
-            [sys.executable, str(self.repo / ".house" / "after_edit.py")],
+            ["sh", "-c", sync.EDIT_HOOK["hooks"][0]["command"]],
             input=event,
             capture_output=True,
             text=True,
@@ -128,6 +132,12 @@ class AfterEditTest(unittest.TestCase):
                 self.install(own, f"#!/bin/sh\n{script}\n")
                 result = self.edit(self.repo / "new.js", "const total = 1;\n")
                 self.assertEqual((result.returncode, result.stderr.strip()), (status, message))
+        self.install(own, "#!/bin/sh\nexit 1\n")
+        self.assertEqual(self.edit(self.repo / "App.java", "class App {}\n").returncode, 2)
+
+    def test_it_leaves_nothing_behind_in_the_house_folder(self):
+        self.edit(self.repo / "new.py", "total = 1\n")
+        self.assertFalse((self.repo / ".house" / "__pycache__").exists())
 
     def test_a_worktree_of_the_repo_is_checked_and_another_repo_is_not(self):
         self.git("worktree", "add", "-q", str(self.root / "beside"), "-b", "side")
