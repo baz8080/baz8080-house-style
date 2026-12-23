@@ -73,6 +73,66 @@ class PythonTest(unittest.TestCase):
         """)
         self.assertEqual([line for line, _ in found], [2, 3])
 
+    def test_two_letter_codes_are_refused_but_words_and_pairs_are_not(self):
+        found = python("""
+            def ok(db, fx):
+                _ev = 1
+                lo, hi, x0, y1 = bounds
+        """)
+        self.assertEqual(names(found), ["_ev", "fx"])
+
+    def test_a_coordinate_pair_is_allowed_only_when_both_are_there(self):
+        source = "cx, cy = centre\ntx = 3\n"
+        self.assertEqual(names(style_check.findings_for("plot.py", source, set())), ["tx"])
+
+    def test_a_two_letter_code_the_repo_allows_is_not_refused(self):
+        self.assertEqual(python("ax = axes()\n", allowed={"ax"}), [])
+
+    def test_a_short_function_name_is_refused(self):
+        self.assertEqual(names(python("def f():\n    pass\n")), ["f"])
+
+    def test_a_comment_citing_an_issue_or_pr_is_refused(self):
+        found = python("""
+            one = 1  # see issue 12
+            two = 2  # settled in PR #34
+            three = 3  # (#5)
+            four = 4  # since #67
+            five = 5  # baz8080/uisce#8
+            fine = 6  # a PKCS #8 key, colour #fff, and https://example.com/page#90
+            fine = 7  # the API issues 3 tokens per call
+        """)
+        self.assertEqual([line for line, _ in found], [2, 3, 4, 5, 6])
+
+    def test_an_em_dash_is_refused_in_a_comment_but_not_in_a_string(self):
+        found = python("""
+            placeholder = "\u2014"
+            limit = 3  # high \u2014 for now
+        """)
+        self.assertEqual(found, [(3, style_check.DASH_MESSAGE)])
+
+
+class PageTest(unittest.TestCase):
+    def test_a_page_inline_script_is_read_on_its_own_lines(self):
+        page = """<p>const a = 1;</p>
+<script type="application/ld+json">
+{"note": "const b = 2"}
+</script>
+<script>
+const q = 1; // high \u2014 for now
+</script>
+<!-- see
+issue 12 -->
+<style>
+/* by Barry, 2026-11-03 */
+</style>
+"""
+        found = style_check.findings_for("page.html", page, set())
+        self.assertEqual([line for line, _ in sorted(found)], [6, 6, 9, 11])
+
+    def test_only_comments_are_read_in_css(self):
+        sheet = '.tile::before { content: "\u2014"; }\n/* one\n   two \u2014 three */\n/* #333 on #000000 */\n'
+        self.assertEqual(style_check.findings_for("site.css", sheet, set()), [(3, style_check.DASH_MESSAGE)])
+
 
 class JavaScriptTest(unittest.TestCase):
     def test_declarations_catch_and_long_callbacks_are_refused(self):
@@ -101,6 +161,14 @@ class JavaScriptTest(unittest.TestCase):
             );
         """)
         self.assertEqual(found, [])
+
+    def test_names_a_destructuring_picks_are_refused(self):
+        found = javascript("""
+            for (const [i, item] of items.entries()) {}
+            for (const [m, { price: p, unit }] of rows) {}
+            const [first, q] = pair;
+        """)
+        self.assertEqual(names(found), ["m", "p", "q"])
 
     def test_a_classic_for_counter_may_be_any_letter_but_only_there(self):
         found = javascript("""
@@ -222,12 +290,31 @@ class ChangedLinesTest(unittest.TestCase):
         (self.repo / "vendor").mkdir()
         (self.repo / "vendor" / "lib.js").write_text("var a=1;\n")
         (self.repo / "app.min.js").write_text("var b=1;\n")
+        (self.repo / "app.min.css").write_text("/* (#12) */\n")
         (self.repo / "photo.png").write_bytes(b"\x89PNG\xff\xfe")
         result = self.run_check()
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("new.js:1", result.stderr)
         self.assertNotIn("vendor", result.stderr)
-        self.assertNotIn("min.js", result.stderr)
+        self.assertNotIn("app.min", result.stderr)
+
+    def test_a_recorded_fixture_is_left_alone(self):
+        (self.repo / "fixtures").mkdir()
+        (self.repo / "fixtures" / "shop.html").write_text("<script>var a = 1;</script>\n")
+        self.assertEqual(self.run_check().returncode, 0)
+
+    def test_a_repo_that_refuses_dashes_everywhere_reads_strings_and_markdown_too(self):
+        script = self.repo / ".house" / "style_check.py"
+        script.parent.mkdir()
+        shutil.copy(HUB / "tools" / "style_check.py", script)
+        (self.repo / "notes.md").write_text("Fine \u2014 or not\n")
+        (self.repo / "page.py").write_text('title = "Outages \u2014 today"\n')
+        self.assertEqual(self.run_check(script=script).returncode, 0)
+        (script.parent / "lock.json").write_text('{"style": {"refuse_dashes": true}}')
+        result = self.run_check(script=script)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("notes.md:1", result.stderr)
+        self.assertIn("page.py:1", result.stderr)
 
     def test_a_clean_branch_passes(self):
         (self.repo / "old.py").write_text("x0 = 1\nn = 2\ntotal = 3\n")
