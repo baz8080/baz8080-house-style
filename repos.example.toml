@@ -5,11 +5,13 @@
 #   python, kotlin, java, javascript, html-css. general.md, writing.md and the PR workflow go to every repo.
 # pages adds pages only some repos need: models (the repo calls a model) and sites (it publishes a
 # public site).
-# style_check is a repo's own changed-lines style check, where it has one; .house/CLAUDE.md names
-# it beside the shared check, .house/style_check.py, which CI runs in every repo. A new repo leaves
-# it out and uses the shared one.
-# style sets the shared check for one repo: allow lists one-letter names general 1 lets the repo
-# use (a framework's own short name), and exclude lists path prefixes it skips.
+# style_check is a repo's own changed-lines check, for a rule the shared one can't hold; put the
+# reason beside it. The edit hook runs it with the edited file's path after the shared check,
+# .house/style_check.py. Exit 1 means findings. A new repo leaves it out.
+# style sets the shared check for one repo: allow lists the one or two-letter names general 1 lets
+# the repo use (a framework's own short name), exclude lists path prefixes it skips, and
+# refuse_dashes = true refuses an em dash anywhere on a changed line, Markdown and shell scripts
+# included, where the check otherwise reads comments only.
 # github is the repo's name on GitHub when it differs from the key.
 # prettier holds options added to the shared .prettierrc.json.
 # dependabot adds to the shared .github/dependabot.yml, which watches GitHub Actions and the
@@ -23,16 +25,16 @@
 [repos.example-site]
 languages = ["python", "html-css"]
 pages = ["sites"]
-style_check = "uv run python ci/style_check.py"
+style = { refuse_dashes = true }
 
 [repos.example-app]
 github = "Example-App"
 languages = ["kotlin", "python"]
-style_check = "python3 scripts/check_style.py"
 
 [repos.example-web]
 languages = ["javascript", "html-css"]
-style_check = "npm run lint"
+# Needs a JavaScript parser: nested ternaries, and functions past 50 lines.
+style_check = "node scripts/style-check.js"
 # `c` is Hono's own name for the request context (general 1); `spike/` is frozen.
 style = { allow = ["c"], exclude = ["spike/"] }
 # Prettier must not reformat the CSS and HTML inside template literals.

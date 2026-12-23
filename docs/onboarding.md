@@ -38,7 +38,11 @@ says so. Reviewers read it commit by commit.
 6. **Account skills**: once every repo carries `.claude/skills/review-effort`, `review-guide` and
    `finish-pr`, remove the uploaded `review-effort` and `review-guide` plugins from claude.ai so
    there is one copy of each.
-7. Run `python3 .house/verify.py`, the repo's full checks, then `finish-pr`.
+7. **Edit hook**: the sync adds the house one to `.claude/settings.json`, but not beside a repo's own,
+   as two formatters can't safely run on one file at once. Remove the repo's own hook, then sync
+   again. Hooks for other events stay. If `.gitignore` covers `.claude/`, let `settings.json`
+   through.
+8. Run `python3 .house/verify.py`, the repo's full checks, then `finish-pr`.
 
 ## After onboarding
 

@@ -130,7 +130,8 @@ class SyncTest(unittest.TestCase):
         self.sync(PYTHON_REPO | {"style": {"allow": ["c"], "exclude": ["spike/"]}})
         self.assertTrue((self.target / ".house/style_check.py").exists())
         lock = json.loads((self.target / ".house/lock.json").read_text())
-        self.assertEqual(lock["style"], {"allow": ["c"], "exclude": ["spike/"]})
+        self.assertEqual(lock["style"], {"allow": ["c"], "exclude": ["spike/"], "refuse_dashes": False})
+        self.assertEqual(lock["style_check"], "uv run check")
         self.assertIn("python3 .house/style_check.py", (self.target / ".house/CLAUDE.md").read_text())
 
     def test_changing_only_the_style_settings_rewrites_the_lock(self):
@@ -146,6 +147,7 @@ class SyncTest(unittest.TestCase):
             'allow = "c"',
             'exclude = [""]',
             'skip = ["c"]',
+            'refuse_dashes = "yes"',
         ):
             with self.subTest(style=style):
                 repos.write_text(f'[repos.demo]\nlanguages = ["python"]\nstyle = {{ {style} }}\n')
@@ -231,6 +233,53 @@ class SyncTest(unittest.TestCase):
         self.sync(PYTHON_REPO, name="demo")
         self.assertEqual((self.target / "CLAUDE.md").read_text(), "# demo\n\n" + sync.CLAUDE_BLOCK)
 
+    def write_claude_settings(self, claude_settings):
+        path = self.target / ".claude/settings.json"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(json.dumps(claude_settings))
+
+    def read_claude_settings(self):
+        return json.loads((self.target / ".claude/settings.json").read_text())
+
+    def test_the_edit_hook_joins_the_repo_own_settings(self):
+        fetch = {"hooks": [{"type": "command", "command": "fetch-data.sh"}]}
+        guard = {"matcher": "Bash", "hooks": [{"type": "command", "command": "guard-tests.js"}]}
+        own = {"permissions": {"allow": ["Bash(ls)"]}, "hooks": {"SessionStart": [fetch], "PostToolUse": [guard]}}
+        self.write_claude_settings(own)
+        self.sync(PYTHON_REPO)
+        claude_settings = self.read_claude_settings()
+        self.assertEqual(claude_settings["permissions"], own["permissions"])
+        self.assertEqual(claude_settings["hooks"]["SessionStart"], [fetch])
+        self.assertEqual(claude_settings["hooks"]["PostToolUse"], [guard, sync.EDIT_HOOK])
+        self.assertTrue((self.target / ".house/after_edit.py").exists())
+
+    def test_a_changed_house_hook_is_put_back_beside_the_repo_own(self):
+        changed = {"type": "command", "command": "python3 .house/after_edit.py"}
+        extra = {"type": "command", "command": "extra.sh"}
+        self.write_claude_settings({"hooks": {"PostToolUse": [{"matcher": "Edit", "hooks": [changed, extra]}]}})
+        self.sync(PYTHON_REPO)
+        entries = self.read_claude_settings()["hooks"]["PostToolUse"]
+        self.assertEqual(entries, [{"matcher": "Edit", "hooks": [extra]}, sync.EDIT_HOOK])
+
+    def test_a_repo_with_its_own_edit_hook_keeps_it_until_it_is_removed(self):
+        for matcher in ("Edit|Write", "*", None):
+            with self.subTest(matcher=matcher):
+                entry = {"hooks": [{"type": "command", "command": "format.js"}]}
+                own = {"hooks": {"PostToolUse": [entry | ({"matcher": matcher} if matcher else {})]}}
+                self.write_claude_settings(own)
+                self.sync(PYTHON_REPO)
+                self.assertEqual(self.read_claude_settings(), own)
+                self.assertIsNone(json.loads((self.target / ".house/lock.json").read_text())["edit_hook"])
+        self.write_claude_settings({})
+        self.sync(PYTHON_REPO)
+        self.assertEqual(self.read_claude_settings()["hooks"]["PostToolUse"], [sync.EDIT_HOOK])
+
+    def test_claude_settings_that_do_not_parse_stop_the_sync(self):
+        self.write_claude_settings({})
+        (self.target / ".claude/settings.json").write_text("{,}")
+        with self.assertRaises(SystemExit):
+            self.sync(PYTHON_REPO)
+
     def test_ignored_house_files_are_reported_until_tracked(self):
         subprocess.run(["git", "init", "-q", str(self.target)], check=True)
         (self.target / ".gitignore").write_text(".claude/*\n")
@@ -296,6 +345,24 @@ class VerifyTest(unittest.TestCase):
         result = run_verify(self.target)
         self.assertEqual(result.returncode, 1)
         self.assertIn("CLAUDE.md", result.stdout)
+
+    def test_a_removed_or_changed_edit_hook_fails_and_other_settings_do_not(self):
+        path = self.target / ".claude/settings.json"
+        claude_settings = json.loads(path.read_text())
+        path.write_text(json.dumps(claude_settings | {"model": "opus"}))
+        self.assertEqual(run_verify(self.target).returncode, 0)
+        claude_settings["hooks"]["PostToolUse"][0]["matcher"] = "Edit"
+        path.write_text(json.dumps(claude_settings))
+        self.assertIn("edit hook is missing or was changed", run_verify(self.target).stdout)
+        path.unlink()
+        self.assertEqual(run_verify(self.target).returncode, 1)
+
+    def test_a_repo_still_on_its_own_edit_hook_passes(self):
+        own = {"hooks": {"PostToolUse": [{"matcher": "Edit", "hooks": [{"type": "command", "command": "format.js"}]}]}}
+        (self.target / ".claude/settings.json").write_text(json.dumps(own))
+        writes, deletes = sync.plan_changes("demo", PYTHON_REPO, self.target, "abc1234")
+        sync.apply_changes(self.target, writes, deletes)
+        self.assertEqual(run_verify(self.target).returncode, 0)
 
     def test_ruff_settings_owned_by_the_hub_fail(self):
         write_pyproject(

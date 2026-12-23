@@ -9,14 +9,16 @@ this repo so the list can stay private.
 
 Writes .house/ (style pages, workflow, configs, verify.py, lock.json), the shared skills under
 .claude/skills/, the house CI workflow, .github/dependabot.yml, a shared .prettierrc.json for JavaScript repos with a
-package.json, and the managed import block in CLAUDE.md. Files a language no longer needs are
-removed. lock.json only changes when a managed file does, so a hub commit that changes nothing here
-opens no PR. A write exits 1 if the repo's .gitignore would keep a managed file out of a commit.
+package.json, the managed import block in CLAUDE.md, and the edit hook in .claude/settings.json, whose
+other settings are the repo's own. Files a language no longer needs are removed. lock.json only
+changes when a managed file or a setting does, so a hub commit that changes nothing here opens no PR.
+A write exits 1 if the repo's .gitignore would keep a managed file out of a commit.
 """
 
 import argparse
 import hashlib
 import json
+import re
 import subprocess
 import sys
 import tomllib
@@ -32,6 +34,13 @@ PAGES = ("models", "sites")
 SKILLS = ("review-effort", "review-guide", "finish-pr")
 LOCK = ".house/lock.json"
 SHARED_STYLE_CHECK = ".house/style_check.py"
+CLAUDE_SETTINGS = ".claude/settings.json"
+EDIT_HOOK_SCRIPT = ".house/after_edit.py"
+# Longer than the hook's own limits on formatting and checking one file.
+EDIT_HOOK = {
+    "matcher": "Edit|Write|MultiEdit",
+    "hooks": [{"type": "command", "command": f'python3 "$CLAUDE_PROJECT_DIR/{EDIT_HOOK_SCRIPT}"', "timeout": 200}],
+}
 HOUSE_WORKFLOW = ".github/workflows/house.yml"
 BLOCK_BEGIN = f"<!-- house-style:begin - managed by {HUB_REPO}; change it there, not here -->"
 BLOCK_END = "<!-- house-style:end -->"
@@ -72,7 +81,8 @@ def load_repos(repos_path):
         style = settings.get("style", {})
         if not style_is_valid(style):
             raise SystemExit(
-                f"repos.toml: {name} style takes allow, a list of one-letter names, and exclude, a list of paths"
+                f"repos.toml: {name} style takes allow (names of one or two letters), exclude (paths)"
+                " and refuse_dashes (true or false)"
             )
         unknown = set(settings.get("pages", [])) - set(PAGES)
         if unknown:
@@ -84,14 +94,16 @@ def load_repos(repos_path):
 
 
 def style_is_valid(style):
-    if not isinstance(style, dict) or set(style) - {"allow", "exclude"}:
+    if not isinstance(style, dict) or set(style) - {"allow", "exclude", "refuse_dashes"}:
         return False
     allow, exclude = style.get("allow", []), style.get("exclude", [])
     # A string would pass the item checks as a list of its characters, and exclude half the repo.
     if not isinstance(allow, list) or not isinstance(exclude, list):
         return False
-    one_letter = all(isinstance(short, str) and len(short) == 1 for short in allow)
-    return one_letter and all(isinstance(prefix, str) and prefix for prefix in exclude)
+    if not isinstance(style.get("refuse_dashes", False), bool):
+        return False
+    are_short = all(isinstance(short, str) and len(short) in (1, 2) for short in allow)
+    return are_short and all(isinstance(prefix, str) and prefix for prefix in exclude)
 
 
 def read_hub(relative_path):
@@ -102,7 +114,8 @@ def style_check_line(settings):
     shared = f"`python3 {SHARED_STYLE_CHECK}`"
     if "style_check" in settings:
         return (
-            f"Its changed-lines style check is `{settings['style_check']}`, and CI also runs the shared one, {shared}."
+            f"Its changed-lines style check is {shared}, and `{settings['style_check']}` adds this repo's own rules."
+            " CI runs both."
         )
     return f"Its changed-lines style check is {shared}, which CI also runs on every PR."
 
@@ -176,6 +189,7 @@ def managed_files(name, settings, *, has_node, ecosystems):
         ".house/README.md": read_hub("templates/house-README.md").format(hub=HUB_REPO),
         ".house/verify.py": read_hub("tools/verify.py"),
         SHARED_STYLE_CHECK: read_hub("tools/style_check.py"),
+        EDIT_HOOK_SCRIPT: read_hub("tools/after_edit.py"),
         ".house/style/general.md": read_hub("standards/style/general.md"),
         ".house/style/practice.md": read_hub("standards/style/practice.md"),
         ".house/style/writing.md": read_hub("standards/style/writing.md"),
@@ -215,6 +229,42 @@ def with_claude_block(claude_md):
     return CLAUDE_BLOCK + ("\n" + claude_md if claude_md else "")
 
 
+def runs_house_hook(hook):
+    return EDIT_HOOK_SCRIPT in hook.get("command", "")
+
+
+def runs_after_edits(entry):
+    matcher = entry.get("matcher", "")
+    return matcher in ("", "*") or any(re.fullmatch(matcher, tool) for tool in ("Edit", "Write", "MultiEdit"))
+
+
+def with_edit_hook(claude_settings):
+    """The settings with the house edit hook in place, or None when the repo runs an edit hook of its own instead.
+
+    Hooks for one edit run at the same time, so two formatters could each read the file as the other writes it.
+    """
+    hooks = claude_settings.get("hooks", {})
+    entries = hooks.get("PostToolUse", [])
+    has_house_hook = any(runs_house_hook(hook) for entry in entries for hook in entry["hooks"])
+    if not has_house_hook and any(runs_after_edits(entry) for entry in entries):
+        return None
+    if entries.count(EDIT_HOOK) == 1:
+        return claude_settings
+    others = [entry | {"hooks": [hook for hook in entry["hooks"] if not runs_house_hook(hook)]} for entry in entries]
+    entries = [entry for entry in others if entry["hooks"]] + [EDIT_HOOK]
+    return claude_settings | {"hooks": hooks | {"PostToolUse": entries}}
+
+
+def read_claude_settings(target):
+    path = target / CLAUDE_SETTINGS
+    if not path.exists():
+        return {}
+    try:
+        return json.loads(path.read_text())
+    except ValueError as error:
+        raise SystemExit(f"{CLAUDE_SETTINGS} is not valid JSON: {error}") from error
+
+
 def hub_commit():
     result = subprocess.run(["git", "-C", str(HUB), "rev-parse", "HEAD"], capture_output=True, text=True)
     return result.stdout.strip() or "uncommitted"
@@ -240,7 +290,23 @@ def package_ecosystems(target):
 def style_settings(settings):
     """The shared style check's settings for this repo, as lock.json records them for it to read."""
     style = settings.get("style", {})
-    return {"allow": sorted(style.get("allow", [])), "exclude": sorted(style.get("exclude", []))}
+    return {
+        "allow": sorted(style.get("allow", [])),
+        "exclude": sorted(style.get("exclude", [])),
+        "refuse_dashes": style.get("refuse_dashes", False),
+    }
+
+
+def lock_settings(settings, has_edit_hook):
+    """What the house scripts in the repo read from lock.json besides the file hashes."""
+    return {
+        "languages": settings["languages"],
+        "style": style_settings(settings),
+        # The repo's own check, which the edit hook runs after the shared one.
+        "style_check": settings.get("style_check"),
+        # What verify.py expects in .claude/settings.json; null while the repo still runs its own.
+        "edit_hook": EDIT_HOOK if has_edit_hook else None,
+    }
 
 
 def plan_changes(name, settings, target, commit):
@@ -262,16 +328,20 @@ def plan_changes(name, settings, target, commit):
     if with_claude_block(claude_md) != claude_md:
         writes["CLAUDE.md"] = with_claude_block(claude_md)
 
+    claude_settings = read_claude_settings(target)
+    hooked_settings = with_edit_hook(claude_settings)
+    if hooked_settings not in (None, claude_settings):
+        writes[CLAUDE_SETTINGS] = json.dumps(hooked_settings, indent=2, ensure_ascii=False) + "\n"
+
     new_hashes = {path: sha256(contents) for path, contents in sorted(files.items())}
-    style = style_settings(settings)
-    settings_changed = (old_lock.get("languages"), old_lock.get("style")) != (settings["languages"], style)
+    locked = lock_settings(settings, has_edit_hook=hooked_settings is not None)
+    settings_changed = any(key not in old_lock or old_lock[key] != locked[key] for key in locked)
     if writes or deletes or new_hashes != old_lock["files"] or settings_changed:
         lock = {
             "hub": HUB_REPO,
             "commit": commit,
             "repo": name,
-            "languages": settings["languages"],
-            "style": style,
+            **locked,
             "files": new_hashes,
         }
         writes[LOCK] = json.dumps(lock, indent=2) + "\n"
@@ -336,7 +406,12 @@ def main():
     apply_changes(args.target, writes, deletes)
     if not writes and not deletes:
         print(f"{args.repo} is up to date")
-    managed = [*json.loads((args.target / LOCK).read_text())["files"], LOCK]
+    lock = json.loads((args.target / LOCK).read_text())
+    managed = [*lock["files"], LOCK]
+    if lock["edit_hook"]:
+        managed.append(CLAUDE_SETTINGS)
+    else:
+        print(f"{CLAUDE_SETTINGS} has an edit hook of its own; remove it and sync again to get the house one")
     ignored = ignored_paths(args.target, managed)
     if ignored:
         print("git ignores these house files, so a commit would leave them out:", file=sys.stderr)
