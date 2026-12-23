@@ -5,13 +5,13 @@
 #   python, kotlin, java, javascript, html-css. general.md, writing.md and the PR workflow go to every repo.
 # pages adds pages only some repos need: models (the repo calls a model) and sites (it publishes a
 # public site).
-# style_check is a repo's own changed-lines check, for a rule the shared one can't hold; put the
-# reason beside it. The edit hook runs it with the edited file's path after the shared check,
-# .house/style_check.py. Exit 1 means findings. A new repo leaves it out.
-# style sets the shared check for one repo: allow lists the one or two-letter names general 1 lets
-# the repo use (a framework's own short name), exclude lists path prefixes it skips, and
-# refuse_dashes = true refuses an em dash anywhere on a changed line, Markdown and shell scripts
-# included, where the check otherwise reads comments only.
+# style_check is a repo's own changed-lines check, for a rule the shared one can't check. Put the
+# reason beside it. The edit hook runs the shared check, .house/style_check.py, then this one with
+# the edited file's path. Exit 1 means findings. A new repo leaves it out.
+# style changes the shared check for one repo. allow lists the short names the repo may use, such
+# as a framework's own (general 1). exclude lists the paths to skip, by how they start.
+# refuse_dashes = true refuses an em dash anywhere on a changed line, in Markdown and shell scripts
+# too. Without it, only comments are checked for em dashes.
 # github is the repo's name on GitHub when it differs from the key.
 # prettier holds options added to the shared .prettierrc.json.
 # dependabot adds to the shared .github/dependabot.yml, which watches GitHub Actions and the

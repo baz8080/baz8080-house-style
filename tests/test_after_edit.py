@@ -10,7 +10,7 @@ from pathlib import Path
 HUB = Path(__file__).resolve().parents[1]
 # Stands in for a formatter: notes its arguments, then puts a marker line at the end of the file.
 FORMATTER = """#!/bin/sh
-echo "$0 $*" >> "$FORMATTER_LOG"
+echo "$PWD: $0 $*" >> "$FORMATTER_LOG"
 for file; do :; done
 echo "# formatted" >> "$file"
 """
@@ -78,13 +78,22 @@ class AfterEditTest(unittest.TestCase):
         self.assertEqual((self.repo / "new.py").read_text(), "total = 1\n# formatted\n")
         self.assertIn(".venv/bin/ruff format --quiet --force-exclude", self.log.read_text())
 
-    def test_a_script_uses_the_nearest_prettier_when_the_repo_has_its_settings(self):
+    def test_a_script_uses_the_prettier_a_folder_down_when_the_repo_has_its_settings(self):
         self.install(self.repo / "web" / "node_modules" / ".bin" / "prettier")
         self.edit(self.repo / "web" / "src" / "site.css", "p {}\n")
         self.assertFalse(self.log.exists())
         (self.repo / ".prettierrc.json").write_text("{}")
         self.edit(self.repo / "web" / "src" / "site.css", "p {}\n")
-        self.assertIn("web/node_modules/.bin/prettier --write", self.log.read_text())
+        self.assertIn(f"{self.repo}/web: {self.repo}/web/node_modules/.bin/prettier --write", self.log.read_text())
+
+    def test_a_repo_with_no_uv_project_uses_the_ruff_its_ci_pins(self):
+        self.install(self.root / "tools" / "uvx")
+        self.install(self.root / "tools" / "ruff")
+        workflow = self.repo / ".github" / "workflows" / "ci.yml"
+        workflow.parent.mkdir(parents=True)
+        workflow.write_text("run: uvx ruff@0.16.9 check\n")
+        self.edit(self.repo / "new.py", "total = 1\n")
+        self.assertIn("uvx ruff@0.16.9 format", self.log.read_text())
 
     def test_findings_on_changed_lines_go_back_with_exit_2(self):
         result = self.edit(self.repo / "old.py", "n = 1\nq = 2\n")
@@ -110,8 +119,8 @@ class AfterEditTest(unittest.TestCase):
         self.write_lock(style_check=f"'{own}' --strict")
         cases = [
             ("echo all clean", 0, ""),
-            ("echo $* is long >&2", 2, "--strict new.js is long"),
-            ("echo $* is nested; exit 1", 2, "--strict new.js is nested"),
+            ("echo Installed 5 packages >&2", 0, ""),
+            ("echo $* is nested; echo Installed >&2; exit 1", 2, "--strict new.js is nested\nInstalled"),
             ("echo no parser >&2; exit 2", 1, "no parser"),
         ]
         for script, status, message in cases:
@@ -128,9 +137,12 @@ class AfterEditTest(unittest.TestCase):
         self.assertEqual(self.edit(other / "new.py", "q = 1\n").returncode, 0)
         self.assertEqual(self.edit(self.root / "loose.py", "q = 1\n").returncode, 0)
 
-    def test_house_files_and_events_without_a_file_are_left_alone(self):
+    def test_house_files_fixtures_excluded_paths_and_empty_events_are_left_alone(self):
         self.install(self.repo / ".venv" / "bin" / "ruff")
-        self.assertEqual(self.edit(self.repo / ".house" / "verify.py", "q = 1\n").returncode, 0)
+        self.write_lock(style={"exclude": ["spike/"]})
+        for path in (".house/verify.py", "tests/fixtures/shop.py", "spike/trial.py"):
+            with self.subTest(path=path):
+                self.assertEqual(self.edit(self.repo / path, "q = 1\n").returncode, 0)
         for event in ("", "[]", "{}", json.dumps({"tool_input": {"file_path": str(self.repo / "gone.py")}})):
             with self.subTest(event=event):
                 self.assertEqual(self.run_hook(event).returncode, 0)

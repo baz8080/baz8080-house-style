@@ -98,7 +98,8 @@ class PythonTest(unittest.TestCase):
             three = 3  # (#5)
             four = 4  # since #67
             five = 5  # baz8080/uisce#8
-            fine = 6  # a PKCS #8 key, colour #fff, and https://example.com/#90
+            fine = 6  # a PKCS #8 key, colour #fff, and https://example.com/page#90
+            fine = 7  # the API issues 3 tokens per call
         """)
         self.assertEqual([line for line, _ in found], [2, 3, 4, 5, 6])
 
@@ -129,7 +130,7 @@ issue 12 -->
         self.assertEqual([line for line, _ in sorted(found)], [6, 6, 9, 11])
 
     def test_only_comments_are_read_in_css(self):
-        sheet = '.tile::before { content: "\u2014"; }\n/* one\n   two \u2014 three */\n'
+        sheet = '.tile::before { content: "\u2014"; }\n/* one\n   two \u2014 three */\n/* #333 on #000000 */\n'
         self.assertEqual(style_check.findings_for("site.css", sheet, set()), [(3, style_check.DASH_MESSAGE)])
 
 
@@ -163,6 +164,7 @@ class JavaScriptTest(unittest.TestCase):
 
     def test_names_a_destructuring_picks_are_refused(self):
         found = javascript("""
+            for (const [i, item] of items.entries()) {}
             for (const [m, { price: p, unit }] of rows) {}
             const [first, q] = pair;
         """)
@@ -288,12 +290,13 @@ class ChangedLinesTest(unittest.TestCase):
         (self.repo / "vendor").mkdir()
         (self.repo / "vendor" / "lib.js").write_text("var a=1;\n")
         (self.repo / "app.min.js").write_text("var b=1;\n")
+        (self.repo / "app.min.css").write_text("/* (#12) */\n")
         (self.repo / "photo.png").write_bytes(b"\x89PNG\xff\xfe")
         result = self.run_check()
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("new.js:1", result.stderr)
         self.assertNotIn("vendor", result.stderr)
-        self.assertNotIn("min.js", result.stderr)
+        self.assertNotIn("app.min", result.stderr)
 
     def test_a_recorded_fixture_is_left_alone(self):
         (self.repo / "fixtures").mkdir()

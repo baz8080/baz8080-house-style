@@ -239,7 +239,7 @@ def runs_after_edits(entry):
 
 
 def with_edit_hook(claude_settings):
-    """The settings with the house edit hook in place, or None when the repo runs an edit hook of its own instead.
+    """The settings with the house edit hook added, or None when the repo has its own.
 
     Hooks for one edit run at the same time, so two formatters could each read the file as the other writes it.
     """
@@ -298,7 +298,7 @@ def style_settings(settings):
 
 
 def lock_settings(settings, has_edit_hook):
-    """What the house scripts in the repo read from lock.json besides the file hashes."""
+    """The settings the house scripts read from lock.json, apart from the file hashes."""
     return {
         "languages": settings["languages"],
         "style": style_settings(settings),
@@ -411,7 +411,7 @@ def main():
     if lock["edit_hook"]:
         managed.append(CLAUDE_SETTINGS)
     else:
-        print(f"{CLAUDE_SETTINGS} has an edit hook of its own; remove it and sync again to get the house one")
+        print(f"{CLAUDE_SETTINGS} already has its own edit hook. To get the house one, remove it and sync again.")
     ignored = ignored_paths(args.target, managed)
     if ignored:
         print("git ignores these house files, so a commit would leave them out:", file=sys.stderr)

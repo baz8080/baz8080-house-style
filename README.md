@@ -69,8 +69,8 @@ These pages are the rules, written so an agent can follow them and a review can 
 
 Each repo adds its own page (`docs/code-style.md`) for its shared helpers and any rule it changes,
 naming the rule and the reason. Formatters own layout, and a check on the lines a branch changes
-refuses new short names, em dashes, and comments that say who, when or which issue. Old code gets
-better as it is touched, not in one big rewrite.
+refuses new short names, em dashes, and comments that say who, when or which issue. Old code is
+fixed when a change touches it, not in one big rewrite.
 
 ## How it stays the same everywhere
 
@@ -86,7 +86,7 @@ here.
   `CLAUDE.md` lost its import, or if the repo set its own line length or lint rules. A rule changes
   here or not at all.
 - `.house/style_check.py` runs in each repo's CI too: one check of the lines a PR changes, in
-  Python, JavaScript, TypeScript, Kotlin, HTML and CSS, in place of a script per repo.
+  Python, JavaScript, TypeScript, Kotlin, HTML and CSS, instead of a script in each repo.
 - `.house/after_edit.py` runs each time Claude edits a file. It formats the file and runs the style
   check on it. The sync adds it to `.claude/settings.json` and leaves the repo's other settings alone.
 - A scheduled workflow in a private repo (it holds the list of repos, some of them private) runs

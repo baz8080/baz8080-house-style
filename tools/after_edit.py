@@ -1,13 +1,14 @@
 """Claude Code's edit hook: format the file Claude edited, then check the lines it changed.
 
-Runs from .claude/settings.json after each Edit or Write, with the event as JSON on stdin. Findings
-go to stderr with exit 2, which hands them back to Claude to fix in the same turn. When the file
-could not be formatted or checked it exits 1, which shows why and never blocks the edit. Copied here
-from the house-style repo, which is where any change to it is made.
+Runs from .claude/settings.json after each Edit or Write, with the event as JSON on stdin. Exit 2
+means findings: they go to stderr, and Claude fixes them in the same turn. Exit 1 means the file
+could not be formatted or checked: it shows why and doesn't block the edit. Copied from the
+house-style repo. Change it there.
 """
 
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -15,33 +16,30 @@ import sys
 from pathlib import Path
 from typing import NamedTuple
 
+import style_check
+
 HOUSE = Path(__file__).resolve().parent
-PRETTIER_SUFFIXES = (".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".css")
+PRETTIER_SUFFIXES = style_check.JAVASCRIPT + style_check.CSS
+PRETTIER = Path("node_modules", ".bin", "prettier")
 TIMEOUT_SECONDS = 60
+_PINNED_RUFF = re.compile(r"\bruff(?:@|==)(\d+\.\d+\.\d+)")
 
 
 class Outcome(NamedTuple):
     status: int
-    stdout: str
-    stderr: str
-
-    @property
-    def message(self):
-        return self.stderr or self.stdout
+    message: str
 
 
 def run(command, cwd):
-    # Node's own warnings would read as findings.
-    env = {**os.environ, "NODE_NO_WARNINGS": "1"}
     try:
-        done = subprocess.run(command, cwd=cwd, env=env, capture_output=True, text=True, timeout=TIMEOUT_SECONDS)
+        done = subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=TIMEOUT_SECONDS)
     except (OSError, subprocess.TimeoutExpired) as error:
-        return Outcome(127, "", f"{command[0]}: {error}")
-    return Outcome(done.returncode, done.stdout.strip(), done.stderr.strip())
+        return Outcome(127, f"{command[0]}: {error}")
+    return Outcome(done.returncode, f"{done.stdout.strip()}\n{done.stderr.strip()}".strip())
 
 
 def edited_file():
-    """The file the event names, or None when it names none or the file is gone."""
+    """The file the event names, or None when there isn't one."""
     try:
         path = Path(json.load(sys.stdin)["tool_input"]["file_path"]).resolve()
     except (ValueError, KeyError, TypeError):
@@ -51,9 +49,11 @@ def edited_file():
 
 def git_folders(folder):
     """A checkout's shared .git folder and its top folder, or None outside git."""
-    command = ["git", "rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel"]
-    done = subprocess.run(command, cwd=folder, capture_output=True, text=True)
-    return done.stdout.splitlines() if done.returncode == 0 else None
+    wanted = ("--path-format=absolute", "--git-common-dir", "--show-toplevel")
+    try:
+        return style_check.git("-C", str(folder), "rev-parse", *wanted).splitlines()
+    except style_check.CannotLook:
+        return None
 
 
 def checkout_of(path):
@@ -65,72 +65,81 @@ def checkout_of(path):
     return Path(top).resolve() if our_git == their_git else None
 
 
+def pinned_ruff(top):
+    """The ruff version a repo with no uv project pins in its CI workflow, or None."""
+    for workflow in sorted((top / ".github" / "workflows").glob("*.yml")):
+        pin = _PINNED_RUFF.search(workflow.read_text(encoding="utf-8"))
+        if pin:
+            return pin.group(1)
+    return None
+
+
 def ruff_command(top):
     installed = top / ".venv" / "bin" / "ruff"
     if installed.exists():
         return [str(installed)]
+    version = pinned_ruff(top)
+    if version and shutil.which("uvx"):
+        return ["uvx", f"ruff@{version}"]
     if shutil.which("ruff"):
         return ["ruff"]
     return ["uvx", "ruff"] if shutil.which("uvx") else None
 
 
-def prettier_command(top, path):
-    """The nearest installed Prettier, as a repo may keep its package.json a folder down."""
-    for folder in path.parents:
-        installed = folder / "node_modules" / ".bin" / "prettier"
-        if installed.exists():
-            return [str(installed)]
-        if folder == top:
-            return None
+def prettier_folder(top, path):
+    """The folder Prettier is installed in: the top folder, or one below it that has its own package.json."""
+    folders = (top / parent for parent in reversed(path.relative_to(top).parents))
+    return next((folder for folder in folders if (folder / PRETTIER).exists()), None)
+
+
+def format_file(top, path):
+    """Format the file in place. Returns None when there is no formatter for it here."""
+    if path.suffix in style_check.PYTHON and (top / ".house" / "ruff.toml").exists():
+        ruff = ruff_command(top)
+        return run([*ruff, "format", "--quiet", "--force-exclude", str(path)], top) if ruff else None
+    if path.suffix in PRETTIER_SUFFIXES and (top / ".prettierrc.json").exists():
+        # Prettier reads .prettierignore only from the folder it runs in.
+        folder = prettier_folder(top, path)
+        prettier = folder and [str(folder / PRETTIER), "--write", "--log-level", "warn", str(path)]
+        return run(prettier, folder) if prettier else None
+    if path.suffix in style_check.KOTLIN and shutil.which("ktlint"):
+        # The Gradle plugin formats the whole project, too slow for every edit.
+        return run(["ktlint", "--format", "--log-level=error", str(path)], top)
     return None
 
 
-def format_command(top, path):
-    """The command that formats path in place, or None when the repo has no formatter for it here."""
-    formatter, options = None, []
-    if path.suffix == ".py" and (top / ".house" / "ruff.toml").exists():
-        formatter, options = ruff_command(top), ["format", "--quiet", "--force-exclude"]
-    elif path.suffix in PRETTIER_SUFFIXES and (top / ".prettierrc.json").exists():
-        formatter, options = prettier_command(top, path), ["--write", "--log-level", "warn"]
-    elif path.suffix in (".kt", ".kts") and shutil.which("ktlint"):
-        # The Gradle plugin formats the whole project, too slow for every edit.
-        formatter, options = ["ktlint"], ["--format", "--log-level=error"]
-    return [*formatter, *options, str(path)] if formatter else None
-
-
-def check_commands(top):
-    """The shared style check, then the repo's own where the list of repos names one."""
+def check_commands(top, own_check):
+    """The commands for the shared style check, then the repo's own if it has one."""
     # The repo's Python may be newer than the system one, which then can't parse its code.
     python = top / ".venv" / "bin" / "python"
     commands = [[str(python) if python.exists() else sys.executable, str(top / ".house" / "style_check.py")]]
-    own = json.loads((top / ".house" / "lock.json").read_text()).get("style_check")
-    return commands + ([shlex.split(own)] if own else [])
+    return commands + ([shlex.split(own_check)] if own_check else [])
 
 
 def main():
     path = edited_file()
     top = checkout_of(path) if path else None
-    if top is None or ".house" in path.relative_to(top).parts:
+    if top is None:
+        return 0
+    os.chdir(top)
+    relative_path = str(path.relative_to(top))
+    settings = style_check.repo_settings(top / ".house" / "lock.json")
+    if not any(judges(relative_path, settings.excludes) for judges in (style_check.is_checked, style_check.is_script)):
         return 0
     findings, trouble = [], []
-    formatting = format_command(top, path)
-    if formatting:
-        formatted = run(formatting, top)
-        if formatted.status != 0:
-            trouble.append(formatted.message)
-    for command in check_commands(top):
-        checked = run([*command, str(path.relative_to(top))], top)
+    formatted = format_file(top, path)
+    if formatted and formatted.status != 0:
+        trouble.append(formatted.message)
+    for command in check_commands(top, settings.own_check):
+        checked = run([*command, relative_path], top)
         if checked.status == 1:
             findings.append(checked.message)
-        elif checked.status == 0 and checked.stderr:
-            # A repo's own check may pass with a note, such as a function that has grown long.
-            findings.append(checked.stderr)
         elif checked.status != 0:
             trouble.append(checked.message)
-    print("\n".join(findings + trouble), file=sys.stderr, end="\n" if findings or trouble else "")
-    if findings:
-        return 2
-    return 1 if trouble else 0
+    if not findings and not trouble:
+        return 0
+    print("\n".join(findings + trouble), file=sys.stderr)
+    return 2 if findings else 1
 
 
 if __name__ == "__main__":

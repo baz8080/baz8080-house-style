@@ -55,7 +55,7 @@ def claude_md_findings():
 
 
 def edit_hook_findings(edit_hook):
-    """The repo's other Claude settings are its own; only the house hook must be there as written."""
+    """Check only that the house hook is there and unchanged. The other Claude settings are the repo's own."""
     if edit_hook is None:
         return []
     path = REPO / CLAUDE_SETTINGS

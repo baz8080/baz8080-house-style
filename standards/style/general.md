@@ -76,8 +76,8 @@ otherwise be refactored away.
 
 - The formatter for each language, checked in CI.
 - The edit hook, `.house/after_edit.py`, which formats each file Claude edits and runs the style
-  check on it. It uses the repo's own ruff or Prettier, and `ktlint` where it is installed. Java
-  waits for Spotless.
+  check on it. It uses the repo's own ruff or Prettier, and `ktlint` where it is installed. It
+  leaves Java to `./gradlew spotlessApply`.
 - The shared style check, `.house/style_check.py`, which reads only the lines a branch adds or
   changes, in Python, JavaScript, TypeScript, Kotlin, HTML and CSS. It refuses one-letter names and
   two-letter codes (rule 1), em dashes in comments, and comments that name a person and a date or
@@ -86,7 +86,7 @@ otherwise be refactored away.
   `--base HEAD^1` (the merge's first parent) in a PR's CI run, else the merge-base with the newer
   of `main` and `origin/main`. Every repo's CI runs it. A name a repo may use on purpose (a
   framework's short name) is allowed in the house-style repo's list of repos, not in the code.
-- A repo's own style check, only for a rule the shared one can't hold, such as one that needs a
-  JavaScript parser. The reason is written beside it in the list of repos.
+- A repo's own style check, only for a rule the shared one can't check, such as one that needs a
+  JavaScript parser. The list of repos gives the reason.
 - Review: `/simplify` against these pages in every review round (see `workflow/pull-requests.md`).
   It catches what the check cannot: function length, a vague name, a missed shared helper.
