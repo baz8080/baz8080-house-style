@@ -37,7 +37,9 @@ every repo goes to the house-style repo instead.
    outline of the function they came from.
 5. **One thing per line.** The formatter owns layout. Don't pack logic into one long expression
    to keep it short; a few named steps read better. A conditional expression goes one level deep
-   at most.
+   at most. Don't put an `and` (`&&`) in either of its two results. If you need one, write a
+   function that returns early and names each part. `javascript.md` has an example. `a and b` is
+   fine on its own or as the condition. So is a fallback in a result (`name or "none"`).
 6. **Comments give the reason, in a line or two.** See "Comments" below.
 7. **No dead code**, stale comments or commented-out code. Git keeps it.
 
