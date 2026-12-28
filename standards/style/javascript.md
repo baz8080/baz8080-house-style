@@ -55,8 +55,9 @@ rule; the differences listed here already have their reason.
 - New code is TypeScript. Convert an older JavaScript file when you're changing a lot of it anyway,
   in its own PR. Don't convert them all in one sweep.
 - Node runs `.ts` files as they are, so a Node tool has no build step. Imports include the `.ts`.
-  Turn on `erasableSyntaxOnly`: it refuses what Node can't run, which is enums, namespaces and
-  parameter properties.
+  Turn on two settings that refuse what Node can't run. `erasableSyntaxOnly` refuses enums,
+  namespaces and parameter properties. `verbatimModuleSyntax` makes you write `type` when you
+  import a type.
 - `strict` is on. No `any` without a comment giving the reason.
 - Types shared between two workspaces (a Worker and a site) live in one shared module, and a
   change to it changes both sides in the same PR.
