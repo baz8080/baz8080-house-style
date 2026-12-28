@@ -25,8 +25,9 @@ rule; the differences listed here already have their reason.
   (`node-version-file: .node-version`) rather than naming a version.
 - **Packages:** npm, with `package-lock.json` committed; workspaces where one repo holds several
   packages. A tool run with `npx` is pinned in a `package.json` that Dependabot watches.
-- **Language:** JavaScript, as ES modules. TypeScript (`strict`) where types cross between a
-  Worker and the site.
+- **Language:** TypeScript (`strict`), as ES modules. Use JavaScript only for a simple, good reason:
+  the browser loads the script as it is, say, or the file runs somewhere without the repo's Node.
+  The repo's `docs/code-style.md` lists what stays JavaScript and why.
 - **Tests:** `node:test`, faking with `mock.fn` or by swapping `fetch`. vitest only for Worker code
   that must run in workerd.
 - **Browser and accessibility tests:** Playwright with `@axe-core/playwright`.
@@ -51,6 +52,12 @@ rule; the differences listed here already have their reason.
 
 ## TypeScript
 
+- New code is TypeScript. Convert an older JavaScript file when you're changing a lot of it anyway,
+  in its own PR. Don't convert them all in one sweep.
+- Node runs `.ts` files as they are, so a Node tool has no build step. Imports include the `.ts`.
+  Turn on two settings that refuse what Node can't run. `erasableSyntaxOnly` refuses enums,
+  namespaces and parameter properties. `verbatimModuleSyntax` makes you write `type` when you
+  import a type.
 - `strict` is on. No `any` without a comment giving the reason.
 - Types shared between two workspaces (a Worker and a site) live in one shared module, and a
   change to it changes both sides in the same PR.
