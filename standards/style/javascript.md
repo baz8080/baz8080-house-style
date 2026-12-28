@@ -66,9 +66,10 @@ rule; the differences listed here already have their reason.
   ```
 
   `isOpen && hasRoom ? "Book" : ""` and `name ? name.first || "Someone" : ""` are fine.
-- Keep a regex that reads at a glance (general 5): `/^(yes|no|on|off)$/.test(answer)` and
-  `/\.svg$/.test(name)` are short and clear. This one only checks for the home page, but it's hard
-  to read:
+- Use a short regex to check for several values at once (general 5):
+  `/^(yes|no|on|off)$/.test(answer)`. For one value, use a plain check: `name.endsWith(".svg")`,
+  not `/\.svg$/.test(name)`.
+- Don't leave a hard-to-read regex in a condition. This one only checks for the home page:
 
   ```js
   if (!/^\/(?:[?#]|$)/.test(address)) return address;
