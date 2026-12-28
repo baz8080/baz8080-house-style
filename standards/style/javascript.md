@@ -45,6 +45,26 @@ rule; the differences listed here already have their reason.
 - Strict equality (`===`, `!==`), except `x == null`, which tests for null or undefined in one go.
 - A ternary goes one level deep. Past that, use `if`/`else`, or a small lookup table when it picks
   words by a key.
+- No `&&` in either result of a ternary (general 5). It looks short, but the reader has to stop and
+  work it out:
+
+  ```js
+  const canSkip = ({ later, approved, queue, result }) =>
+    approved ? (Boolean(queue) && !result) || result?.state === "sent" : Boolean(later);
+  ```
+
+  Return early and name each part:
+
+  ```js
+  function canSkip({ later, approved, queue, result }) {
+    if (!approved) return Boolean(later);
+    const isQueued = Boolean(queue) && !result;
+    const isSent = result?.state === "sent";
+    return isQueued || isSent;
+  }
+  ```
+
+  `isOpen && hasRoom ? "Book" : ""` and `name ? name.first || "Someone" : ""` are fine.
 - Await every promise you start, or say in a line why it runs on its own.
 - Every value put into HTML goes through the repo's one escaping helper. Never build HTML from
   unescaped strings.
