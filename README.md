@@ -44,8 +44,8 @@ loop is something the repo enforces, not a request in a prompt.
 Other habits that go with it, in [pull-requests.md](standards/workflow/pull-requests.md): PRs stay
 drafts (CI skips drafts) until the work and its reviews are done, so each PR costs one or two CI
 runs, and nothing merges until I say "merge". [records.md](standards/workflow/records.md) puts
-follow-ups in issues with the same labels everywhere, has Claude go through those issues once a
-week, and keeps decisions in dated notes, and
+follow-ups in issues, with the same labels in every repo, and decisions in dated notes. Once a week
+Claude goes through the issues and fixes what it can.
 [sessions.md](standards/workflow/sessions.md) says what a session may do on its own and what needs
 my yes.
 
