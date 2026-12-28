@@ -66,8 +66,9 @@ rule; the differences listed here already have their reason.
   ```
 
   `isOpen && hasRoom ? "Book" : ""` and `name ? name.first || "Someone" : ""` are fine.
-- Don't make the reader work out a regex in a condition (general 5). This one only checks for the
-  home page:
+- Keep a regex that reads at a glance (general 5): `/^(yes|no|on|off)$/.test(answer)` and
+  `/\.svg$/.test(name)` are short and clear. This one only checks for the home page, but it's hard
+  to read:
 
   ```js
   if (!/^\/(?:[?#]|$)/.test(address)) return address;
@@ -81,8 +82,6 @@ rule; the differences listed here already have their reason.
 
   if (!isHome(address)) return address;
   ```
-
-  Use a list of words instead of `/^(gif|jpg|png)$/`: `PHOTO_TYPES.includes(type)`.
 - Await every promise you start, or say in a line why it runs on its own.
 - Every value put into HTML goes through the repo's one escaping helper. Never build HTML from
   unescaped strings.

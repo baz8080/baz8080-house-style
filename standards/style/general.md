@@ -40,9 +40,11 @@ every repo goes to the house-style repo instead.
    at most. Don't put an `and` (`&&`) in either of its two results. If you need one, write a
    function that returns early and names each part. `javascript.md` has an example. `a and b` is
    fine on its own or as the condition. So is a fallback in a result (`name or "none"`).
-   Don't make the reader work out a regex in a condition. To check for fixed text, use `==`,
-   "starts with" or a list of words. If you need a regex, give it a name that says what it looks
-   for. One you can read at a glance (`/\.svg$/`) is fine. `javascript.md` has an example.
+   A short regex is often the clearest way to check something. If it reads at a glance, keep it,
+   like `^(yes|no|on|off)$`. Don't write longer code to avoid it. If a regex in a condition is
+   hard to read, use plain checks (`==`, "starts with") or give it a name that says what it looks
+   for. It's usually hard to read when it has an anchor inside a group, a lookahead, or several
+   patterns in one. `javascript.md` has an example.
 6. **Comments give the reason, in a line or two.** See "Comments" below.
 7. **No dead code**, stale comments or commented-out code. Git keeps it.
 
