@@ -83,6 +83,8 @@ rule; the differences listed here already have their reason.
 
   if (!isHome(address)) return address;
   ```
+- Common idioms and names stay as they are, such as a lookup table with `??`, or Node's `req` and
+  `res`. If one is hard to follow, keep it and give its result a name.
 - Await every promise you start, or say in a line why it runs on its own.
 - Every value put into HTML goes through the repo's one escaping helper. Never build HTML from
   unescaped strings.
@@ -96,5 +98,7 @@ rule; the differences listed here already have their reason.
   namespaces and parameter properties. `verbatimModuleSyntax` makes you write `type` when you
   import a type.
 - `strict` is on. No `any` without a comment giving the reason.
+- Give text from a fixed list its own type, so the type check catches typos:
+  `type Status = "open" | "done"`.
 - Types shared between two workspaces (a Worker and a site) live in one shared module, and a
   change to it changes both sides in the same PR.
