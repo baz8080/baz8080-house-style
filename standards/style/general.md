@@ -59,11 +59,11 @@ These add to rule 1. They come from names Barry stumbled over in review.
 - **A function's name says what it does.** `finish_yes` could mean anything.
   `email_and_mark_agreed` gives both steps, in order.
 - **A flag says a plain fact about the thing.** An event that Barry has to deal with has
-  `requires_action`, not `is_bad`. A job that ran late has `missed_last_night`, not
+  `requires_action`, not `is_bad`. A job that didn't run has `missed_last_night`, not
   `did_not_run`. Don't start one with `did`.
-- **Name things for what they are, not what they lack.** A list called `without_a_job` leads
-  to "not in without a job". Call it `started_by_hand`. A function that may
-  find a problem is `any_problem`, not `reason_not_to_ask`.
+- **Name things for what they are, not what they lack.** A list called `without_a_job` leads to
+  "not in without a job". Call it `started_by_hand`. A function that may find a problem is
+  `any_problem`, not `reason_not_to_ask`.
 - **A field says what it holds:** `status`, not `text`. `schedule`, not `when`. A pair of times is
   `last_at` and `next_at`, not `at` and `next`.
 - **`problem`, never `trouble`.** It's the message about what went wrong. The exception is `error`.
