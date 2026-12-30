@@ -16,8 +16,9 @@ marked ready, the `finish-pr` skill runs five steps in order:
 2. **`/simplify`** runs in every review round, against the style pages below. Reviews look for
    bugs; this looks for code that is harder to read than it needs to be.
 3. **The cold read** runs in every review round too. A fresh reader gets the functions the
-   branch wrote or changed and the style pages, but not the PR's description or the conversation
-   behind it. It lists each place it had to stop and work something out, and those get fixed.
+   branch added or changed and the style pages, but not the PR's description or the conversation
+   behind it. It lists each place it had to stop and work something out. Those get fixed, or the
+   review summary says why not.
 4. **The words check** runs in every review round too. A fresh reader gets the new and changed
    words and [writing.md](standards/style/writing.md), but not the code. It flags any line a
    person wouldn't say. The PR lists these words under **New words**, so I can read them first.

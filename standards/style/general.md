@@ -37,10 +37,11 @@ every repo goes to the house-style repo instead.
    is the maker's record, the function that saves it isn't `record` as well. A flag isn't
    `is_known` beside a list called `known`.
 4. **A function fits a screen**, about 50 lines. Pull steps out under names that read as an
-   outline of the function they came from. **Its inputs are its arguments.** A function written
-   inside another reads the outer one's names, and the reader has to go and find them. Keep one
-   to a few lines. A longer one moves to the top of the file and takes what it needs as arguments.
-   A function that exists to build others only wires them together, and fits a screen too.
+   outline of the function they came from. **A function's inputs are its arguments.** A function
+   written inside another reads the outer one's names, and the reader has to go and find them.
+   Keep a function written inside another to a few lines. A longer one moves to the top of the file
+   and takes what it needs as arguments. A function whose job is to build other functions does
+   nothing but wire them together. It fits a screen too.
 5. **One thing per line.** The formatter owns layout. Don't pack logic into one long expression
    to keep it short; a few named steps read better. A conditional expression goes one level deep
    at most. Don't put an `and` (`&&`) in either of its two results. If you need one, write a
@@ -63,7 +64,7 @@ every repo goes to the house-style repo instead.
 These add to rule 1. They come from names Barry stumbled over in review.
 
 - **An everyday word isn't a name.** `thing`, `got`, `have`, `left`, `made`, `seen` and `theirs`
-  read like a sentence, but they don't say what they hold. Write `shop_products`,
+  make a line read like a sentence, but they don't say what they hold. Write `shop_products`,
   `lists_with_entries`, `reason_left_for_owner`.
 - **Say which one.** Write `change_request`, `request_key` and `ticked_ids`, not `item`, `key` and
   `ids`. A short name is fine for a few lines where it can only mean one thing. Arguments get
@@ -90,8 +91,8 @@ it records something the reader cannot see: an external system's behaviour, a me
 dependency nothing else records, a reason the obvious approach was rejected, or a trap that would
 otherwise be refactored away.
 
-- A comment that says what a name means shows the name is wrong. Rename it. Where the language has
-  types, say what a field holds on its type, once.
+- If a comment has to say what a name means, the name is wrong. Rename it. Where the language has
+  types, what a field holds is written once, on its type.
 - One line where one will do. Reasoning that needs a paragraph goes in the commit message, the PR
   or the repo's notes, not above the line.
 - State a settled decision once, in the notes or the PR, not at each site that follows it.

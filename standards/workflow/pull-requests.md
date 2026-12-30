@@ -35,11 +35,12 @@ also be run on its own.
    (`/code-review medium origin/main...HEAD`), not by PR number.
 2. **`/simplify`** in every review round, in full, against `.house/style/` and the repo's
    `docs/code-style.md`. Fix what it finds that those rules cover.
-3. **Cold read** in every review round. Give a fresh agent the functions the branch wrote or
+3. **Cold read** in every review round. Give a fresh agent the functions the branch added or
    changed, whole, with `.house/style/` and the repo's `docs/code-style.md`. Don't give it the PR's
    description, the diff or the thread. It reads as a senior engineer new to the code, and lists
    each place it had to stop and work something out: a name, a condition, an input it had to go and
-   find, a comment it needed. Fix those, or say why not in the Review summary.
+   find, a comment it had to read to follow the code. Fix those, or say why not in the Review
+   summary.
 4. **Words** in every review round. List every new or changed line people read: page and admin
    text, hints, messages, emails, docs and code comments. Give them to a fresh
    agent with only `.house/style/writing.md`, not the code or the diff. It reads each line aloud

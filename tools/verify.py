@@ -26,7 +26,7 @@ PR_BODY_SECTIONS = {
     "**Second review:**": "the second review's level, or why there wasn't one",
     "**Further reviews:**": "whether further reviews are recommended",
     "**Simplify:**": "what /simplify found and fixed",
-    "**Cold read:**": "where a fresh reader of the code stopped, and what was fixed",
+    "**Cold read:**": "the cold read: where a fresh reader of the code stopped and what was fixed",
     "## Where to look": "the Where to look section (review-guide skill)",
 }
 # PRs a script or dependency bot opens to copy or bump files reviewed elsewhere skip the PR-body

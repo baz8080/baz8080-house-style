@@ -20,11 +20,11 @@ The PR stays a draft until the last step.
    - Run `/code-review <level> origin/main...HEAD`.
    - Run `/simplify` in full on the same range, against `.house/style/` and the repo's
      `docs/code-style.md`.
-   - Do the cold read. Give a fresh agent the functions the branch wrote or changed, whole, with
+   - Do the cold read. Give a fresh agent the functions the branch added or changed, whole, with
      `.house/style/` and the repo's `docs/code-style.md`. Don't give it the PR's description, the
      diff or this conversation. Ask it to read as a senior engineer new to the code and list each
      place it had to stop and work something out: a name, a condition, an input it had to go and
-     find, a comment it needed.
+     find, a comment it had to read to follow the code.
    - Check the words. List every new or changed line people read: page and admin text, hints,
      messages, emails, docs and code comments. Give the list to a fresh agent with only
      `.house/style/writing.md`, not the code. It reads each line aloud and flags any a person
@@ -67,5 +67,6 @@ tools, or the REST API (`PATCH /repos/OWNER/REPO/pulls/N` with a `body` for the 
 
 - A sync PR from the house-style repo: no review rounds; it only copies reviewed files.
 - A PR that only changes docs or wording gets one low review and the full words check. Run
-  `/simplify` and the cold read on any code it touches. With no code, the Cold read line says so.
-  Where to look can be a single Skip line. The sections are still required.
+  `/simplify` and the cold read on any code it touches. If it touches no code, the Cold read line
+  says there was none to read. Where to look can be a single Skip line. The sections are still
+  required.
