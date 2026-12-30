@@ -37,13 +37,15 @@ PR_BODY_SECTIONS = {
 # marker or push to a bot's PR.
 AUTOMATED_MARKER = "<!-- house-style: automated PR, files reviewed elsewhere -->"
 DEPENDENCY_BOTS = {"dependabot[bot]", "renovate[bot]"}
-_NEXT_GROUP_OR_HEADING = re.compile(r"^(\*\*|## )", re.MULTILINE)
+_NEXT_GROUP_OR_HEADING = re.compile(r"\*\*Skim|\*\*Skip|^\*\*|^#+ ", re.MULTILINE)
 # [text](address). The text may hold a pair of square brackets, and the address may have a title after it.
 _MARKDOWN_LINK = re.compile(r'\[(?P<text>(?:[^\[\]]|\[[^\]]*\])*)\]\((?P<address>[^)\s]+)(?:\s+"[^"]*")?\)')
 _WEB_ADDRESS = re.compile(r"https?://[^\s)>]+")
 _ONE_LINE_ANCHOR = re.compile(r"(?P<file_name>[^/#]+)#L(?P<line>\d+)$")
 # A file and a line as people write them: `site.py:10` or `lib/sort.js:31-40`.
-_FILE_AND_LINE = re.compile(r"[\w./-]+\.[A-Za-z][A-Za-z0-9]{0,7}:\d+(?:-\d+)?")
+_FILE_AND_LINE = re.compile(r"[\w./-]+\.(?P<extension>[A-Za-z][A-Za-z0-9]{0,7}):\d+(?:-\d+)?")
+# `example.com:8080` is a host and its port, not a file and line.
+HOST_ENDINGS = {"com", "org", "net", "ie", "io", "dev", "uk", "local", "lan"}
 UNLINKED_LINES_MESSAGE = (
     "Read closely names {named} without a link: link it to those lines at the PR's head commit, as in #L10-L20"
 )
@@ -142,7 +144,10 @@ def unlinked_line_findings(read_closely):
     without_links = _MARKDOWN_LINK.sub("", read_closely)
     # A bare address is a link already, and its host and port can look like a file and line.
     plain_text = _WEB_ADDRESS.sub("", without_links)
-    return [UNLINKED_LINES_MESSAGE.format(named=named) for named in dict.fromkeys(_FILE_AND_LINE.findall(plain_text))]
+    files_and_lines = [
+        found[0] for found in _FILE_AND_LINE.finditer(plain_text) if found["extension"] not in HOST_ENDINGS
+    ]
+    return [UNLINKED_LINES_MESSAGE.format(named=named) for named in dict.fromkeys(files_and_lines)]
 
 
 def pr_body_findings(body):

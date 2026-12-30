@@ -491,7 +491,9 @@ class VerifyTest(unittest.TestCase):
             f"[`rows[0]` in site.py:10-20]({blob}/site.py#L10-L20)",
             f'[site.py:10-20]({blob}/site.py#L10-L20 "the threshold")',
             f"{blob}/site.py#L10-L20",
-            "the admin at http://example.com:8080 and 127.0.0.1:8282",
+            "the admin at http://example.com:8080, mini.local:3000 and 127.0.0.1:8282",
+            f"[site.py:10-20]({blob}/site.py#L10-L20) **Skim:** limits.py:7",
+            f"[site.py:10-20]({blob}/site.py#L10-L20)\n\n### Skim\n- limits.py:7",
         ]
         for entry in fine:
             with self.subTest(entry=entry):
