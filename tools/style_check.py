@@ -81,11 +81,15 @@ _HTML_COMMENT = re.compile(r"<!--.*?-->|\{#.*?#\}", re.DOTALL)
 _CSS_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
 # An opening tag with an attribute or nothing, or a closing tag. `a <b && c> d` isn't one.
 _HTML_TAG = re.compile(r"</?[a-z][a-z0-9-]*(?:\s+[a-z:-]+=|\s*/?>)")
-# javascript.md asks for the line length. This leaves room for one element with a long link or class list.
+# A long link, path or data URI can't be broken, so it doesn't count toward a line's length.
+_LONG_ATTRIBUTE = re.compile(r"""=(["'])[^"']{60,}\1""")
+# javascript.md asks for the line length. This leaves room for an element with several attributes.
 HTML_LINE_MAX = 160
 HTML_LINE_MESSAGE = "HTML line of {} characters: name each part first, then put one element on a line"
 # general.md, Comments: a line or two. A fourth line is where a note starts.
 COMMENT_LINES_MAX = 3
+# A file's opening comment may start under a shebang.
+HEADER_LINES = 2
 COMMENT_NOTE = "comment of {} lines: give the reason in a line or two, and put the rest in the commit or the PR"
 EM_DASH = "\u2014"
 DASH_MESSAGE = "em dash: the house dash is a spaced hyphen"
@@ -100,7 +104,10 @@ _JS_CLASSIC_FOR = re.compile(rf"\bfor\s*\(\s*(?:var|let)\s+({_NAME})\s*=[^;]*;")
 _JS_CATCH = re.compile(rf"\bcatch\s*\(\s*({_NAME})")
 _JS_FUNCTION = re.compile(r"\bfunction\b\s*\*?\s*[\w$]*\s*\(([^)]*)\)")
 _JS_FUNCTION_NAME = re.compile(rf"\bfunction\b\s*\*?\s*({_NAME})")
-_JS_ARROW_PARAMS = re.compile(rf"(?:\(([^()]*)\)|\b({_NAME}))\s*(?::\s*[^=]+?)?=>")
+# An object's key whose value is a function: `send: (maker) =>` or `send: async function`.
+_JS_FUNCTION_KEY = re.compile(rf"({_NAME})\s*:\s*(?:async\s+)?(?:function\b|\([^()]*\)\s*=>|{_NAME}\s*=>)")
+# The return type may not hold a `(`, or `send(name) : (value) =>` would read `name` as a parameter.
+_JS_ARROW_PARAMS = re.compile(rf"(?:\(([^()]*)\)|\b({_NAME}))\s*(?::\s*[^=(]+?)?=>")
 _KOTLIN_DECLARATION = re.compile(rf"\b(?:val|var)\s+({_NAME})")
 _KOTLIN_DESTRUCTURE = re.compile(r"\b(?:val|var)\s+\(([^)]*)\)")
 _KOTLIN_FOR = re.compile(r"\bfor\s*\(\s*\(?([^)]*?)\)?\s+in\b")
@@ -257,7 +264,7 @@ def ruled_out(name):
     words = [word.lower() for word in _NAME_WORD.findall(name)]
     if "trouble" in words or "troubles" in words:
         return "says `trouble`: the message about what went wrong is a `problem`"
-    if words[:2] == ["is", "bad"]:
+    if words == ["is", "bad"]:
         return "says a thing is bad: state the plain fact, like `requires_action`"
     if len(words) > 1 and words[0] == "did":
         return "starts with `did`: state a plain fact, like `missed_last_night`"
@@ -380,15 +387,46 @@ def mask(source, kotlin=False):
     return "".join(code).split("\n"), "".join(comments).split("\n")
 
 
+def template_end(source, start):
+    """The index just past the template that opens at start. Its `${...}` parts may hold templates of their own."""
+    position = start + 1
+    while position < len(source):
+        if source[position] == "\\":
+            position += 2
+        elif source[position] == "`":
+            return position + 1
+        elif source.startswith("${", position):
+            position = expression_end(source, position + 2)
+        else:
+            position += 1
+    return position
+
+
+def expression_end(source, start):
+    """The index just past the `}` that closes a template's `${...}`, whose code begins at start."""
+    position, depth = start, 1
+    while position < len(source) and depth:
+        char = source[position]
+        if char in ('"', "'", "`"):
+            position = string_end(source, position, char)
+            continue
+        depth += char == "{"
+        depth -= char == "}"
+        position += 1
+    return position
+
+
 def string_end(source, start, quote):
     """The index just past a string, template or regex literal that opens at start."""
+    if quote == "`":
+        return template_end(source, start)
     position = start + len(quote)
     in_class = False
     while position < len(source):
         if source[position] == "\\":
             position += 2
             continue
-        if quote != "`" and quote != '"""' and source[position] == "\n":
+        if quote != '"""' and source[position] == "\n":
             return position
         if quote == "/" and source[position] == "[":
             in_class = True
@@ -492,11 +530,13 @@ def javascript_line_findings(line, allowed):
 
 
 def javascript_declared_names(line):
-    """The names a line of JavaScript makes up: variables, functions and parameters that aren't destructured."""
+    """The names a line of JavaScript makes up: variables, functions, and parameters that aren't destructured."""
     names = []
     for match in _JS_DECLARATION.finditer(line):
         names += parameter_names(match.group(1)) + pattern_names(match.group(1))
     names += [match.group(1) for match in _JS_FUNCTION_NAME.finditer(line)]
+    # After a `?`, `name : (value) =>` is the two results of a ternary.
+    names += [match.group(1) for match in _JS_FUNCTION_KEY.finditer(line) if "?" not in line[: match.start()]]
     for match in _JS_FUNCTION.finditer(line):
         names += parameter_names(match.group(1))
     for match in _JS_ARROW_PARAMS.finditer(line):
@@ -514,12 +554,13 @@ def kotlin_declared_names(line):
 
 
 def long_html_findings(source):
-    """Lines past HTML_LINE_MAX with a tag inside a string or template, which Prettier can't wrap."""
+    """Lines past HTML_LINE_MAX with two tags or more inside a string or template, which Prettier can't wrap."""
     code, _ = mask(source)
     found = []
-    for number, (written, code_line) in enumerate(zip(source.split("\n"), code, strict=True), 1):
-        is_in_string = _HTML_TAG.search(written) and not _HTML_TAG.search(code_line)
-        if len(written) > HTML_LINE_MAX and is_in_string:
+    for number, written in enumerate(source.split("\n"), 1):
+        tags_in_strings = len(_HTML_TAG.findall(written)) - len(_HTML_TAG.findall(code[number - 1]))
+        length = len(_LONG_ATTRIBUTE.sub('=""', written))
+        if length > HTML_LINE_MAX and tags_in_strings > 1:
             found.append((number, HTML_LINE_MESSAGE.format(len(written))))
     return found
 
@@ -622,8 +663,7 @@ def comment_only_lines(path, source):
     if not path.endswith(JAVASCRIPT + KOTLIN):
         return []
     code, comments = mask(source, kotlin=path.endswith(KOTLIN))
-    lines = enumerate(zip(code, comments, strict=True), 1)
-    return [number for number, (code_line, comment) in lines if comment.strip() and not code_line.strip()]
+    return [number for number, comment in enumerate(comments, 1) if comment.strip() and not code[number - 1].strip()]
 
 
 def runs_of(numbers):
@@ -637,14 +677,21 @@ def runs_of(numbers):
     return runs
 
 
+def is_documentation(first, source_lines):
+    """A file's opening comment, or a `/**` block: they say what a thing is for, as a docstring does."""
+    return first <= HEADER_LINES or source_lines[first - 1].lstrip().startswith("/**")
+
+
 def comment_notes(changed):
     """A note for each comment the branch touched that runs past COMMENT_LINES_MAX lines."""
     notes = []
     for path, lines in sorted(changed.items()):
         source = Path(path).read_text(encoding="utf-8")
+        source_lines = source.split("\n")
         for first, last in runs_of(comment_only_lines(path, source)):
             length = last - first + 1
-            if length > COMMENT_LINES_MAX and lines & set(range(first, last + 1)):
+            is_touched = lines & set(range(first, last + 1))
+            if length > COMMENT_LINES_MAX and is_touched and not is_documentation(first, source_lines):
                 notes.append(f"{path}:{first}: {COMMENT_NOTE.format(length)}")
     return notes
 

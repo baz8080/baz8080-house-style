@@ -119,7 +119,7 @@ class PythonTest(unittest.TestCase):
 
     def test_words_that_only_look_ruled_out_are_allowed(self):
         found = python("""
-            def troubleshoot(notes, didactic, is_badge):
+            def troubleshoot(notes, didactic, is_badge, is_bad_request):
                 not_found = notice = nothing = 1
                 not_for_sale = did = 2
         """)
@@ -242,13 +242,29 @@ class JavaScriptTest(unittest.TestCase):
             function didSend(saveTrouble) {}
             const isBad = (mailTrouble) => mailTrouble;
             const { status: NOT_TOLD } = record;
+            const kind = {
+              didNotGo: (maker) => skip(maker),
+              recordTrouble: async function (why) {},
+            };
         """)
-        self.assertEqual(names(found), ["NOT_TOLD", "didSend", "isBad", "mailTrouble", "notYet", "saveTrouble"])
+        ruled_out = [
+            "NOT_TOLD",
+            "didNotGo",
+            "didSend",
+            "isBad",
+            "mailTrouble",
+            "notYet",
+            "recordTrouble",
+            "saveTrouble",
+        ]
+        self.assertEqual(names(found), ruled_out)
 
     def test_a_use_of_a_ruled_out_name_is_left_alone(self):
         found = javascript("""
             const problem = login.trouble || saveTrouble(notYet);
             const notFound = (request) => page(request, notForSale);
+            const send = isReady ? post(notYet) : (value) => value;
+            const skip = isReady ? notYet : (value) => value;
         """)
         self.assertEqual(found, [])
 
@@ -263,6 +279,18 @@ class JavaScriptTest(unittest.TestCase):
         typed = f"const rows: Map<string, Array<number>> = {' + '.join(['count'] * 40)};\n"
         self.assertEqual(style_check.findings_for("tests/page.test.js", expected, set()), [])
         self.assertEqual(style_check.findings_for("admin/page.ts", typed, set()), [])
+
+    def test_a_long_line_with_one_tag_or_one_long_value_is_left_alone(self):
+        usage = f"const usage = 'usage: tool <file> {'word ' * 40}';\n"
+        icon = f"""const icon = '<svg viewBox="0 0 24 24"><path d="{"M12 2 " * 30}"/></svg>';\n"""
+        self.assertEqual(style_check.findings_for("tools/run.js", usage, set()), [])
+        self.assertEqual(style_check.findings_for("site/icon.js", icon, set()), [])
+
+    def test_html_in_a_template_inside_a_template_is_still_read(self):
+        row = '<li class="row"><a href="${row.address}">${escape(row.label)}</a> ${row.count} left</li>'
+        source = f'const list = `<p>${{rows.map((row) => `{row * 2}`).join("")}}</p>`;\nconst q = 1;\n'
+        found = style_check.findings_for("admin/page.js", source, set())
+        self.assertEqual(sorted(line for line, _ in found), [1, 2])
 
 
 class KotlinTest(unittest.TestCase):
@@ -376,19 +404,32 @@ class ChangedLinesTest(unittest.TestCase):
         self.assertEqual(self.run_check().returncode, 0)
 
     def test_a_comment_past_three_lines_is_a_note_that_only_counts_for_a_named_file(self):
-        (self.repo / "new.py").write_text("# one\n# two\n# three\n# four\ntotal = 1\n# one\n# two\n# three\n")
-        (self.repo / "new.js").write_text("/* one\n two\n three\n four\n five */\nconst total = 1; // fine\n")
+        (self.repo / "new.py").write_text(
+            "count = 0\n\n# one\n# two\n# three\n# four\ntotal = 1\n# one\n# two\n# three\n"
+        )
+        (self.repo / "new.js").write_text(
+            "const count = 0;\n\n/* one\n two\n three\n four\n five */\nconst total = 1; // fine\n"
+        )
         whole_branch = self.run_check()
         self.assertEqual(whole_branch.returncode, 0, whole_branch.stderr)
-        self.assertIn("new.py:1: comment of 4 lines", whole_branch.stderr)
-        self.assertIn("new.js:1: comment of 5 lines", whole_branch.stderr)
-        self.assertNotIn("new.py:6", whole_branch.stderr)
+        self.assertIn("new.py:3: comment of 4 lines", whole_branch.stderr)
+        self.assertIn("new.js:3: comment of 5 lines", whole_branch.stderr)
+        self.assertNotIn("new.py:8", whole_branch.stderr)
         self.assertEqual(self.run_check("new.py").returncode, 1)
 
+    def test_a_file_header_and_a_doc_block_are_not_noted(self):
+        header = "#!/usr/bin/env python3\n# one\n# two\n# three\n# four\ntotal = 1\n"
+        doc_block = "/**\n * Sends it.\n * @param {string} name\n * @returns {string}\n */\n"
+        documented = f"const count = 0;\n\n{doc_block}function send(name) {{}}\n"
+        (self.repo / "tool.py").write_text(header)
+        (self.repo / "send.js").write_text(documented)
+        result = self.run_check("tool.py", "send.js")
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+
     def test_a_long_comment_the_branch_did_not_touch_is_not_noted(self):
-        (self.repo / "old.py").write_text("# one\n# two\n# three\n# four\nx0 = 1\n")
+        (self.repo / "old.py").write_text("x0 = 1\n\n# one\n# two\n# three\n# four\nn = 2\n")
         self.git("commit", "-q", "-am", "a long comment")
-        (self.repo / "old.py").write_text("# one\n# two\n# three\n# four\nx0 = 1\ntotal = 2\n")
+        (self.repo / "old.py").write_text("x0 = 1\n\n# one\n# two\n# three\n# four\nn = 2\ntotal = 3\n")
         result = self.run_check("--base", "HEAD", "old.py")
         self.assertEqual((result.returncode, result.stderr), (0, ""))
 
