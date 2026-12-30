@@ -30,8 +30,13 @@ None
 - **Cold read:** nothing stopped it.
 
 ## Where to look
-**Read closely**
-- site.py:10-20: the new threshold.
+**Read closely** (about 10 of 40 changed lines)
+- [site.py:10-20](https://github.com/acme/demo/blob/0a1b2c3/site.py#L10-L20) `is_late`: the new threshold.
+- [limits.py:7](https://github.com/acme/demo/blob/0a1b2c3/limits.py#L7): the one number that changed.
+- `docs/guide.md`, the part on late trains: no lines to point at.
+
+**Skim**
+- site.py:30 and [tests/test_site.py](https://github.com/acme/demo/blob/0a1b2c3/tests/test_site.py#L5): tested.
 """
 
 
@@ -445,6 +450,28 @@ class VerifyTest(unittest.TestCase):
         result = run_verify(self.target, "--pr-body", env={"PR_BODY": body})
         self.assertEqual(result.returncode, 1)
         self.assertIn("fresh reader", result.stdout)
+
+    def test_read_closely_lines_named_without_a_link_fail(self):
+        linked = "[site.py:10-20](https://github.com/acme/demo/blob/0a1b2c3/site.py#L10-L20)"
+        for unlinked in ("`site.py:10-20`", "site.py:10", "`lib/late/site.py:10`"):
+            with self.subTest(unlinked=unlinked):
+                body = GOOD_PR_BODY.replace(linked, unlinked)
+                result = run_verify(self.target, "--pr-body", env={"PR_BODY": body})
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn(f"names {unlinked.strip('`')} without a link", result.stdout)
+
+    def test_a_read_closely_link_to_one_line_must_show_the_line(self):
+        meant = "[limits.py:7](https://github.com/acme/demo/blob/0a1b2c3/limits.py#L7)"
+        by_accident = "[limits.py](https://github.com/acme/demo/blob/0a1b2c3/limits.py#L7)"
+        result = run_verify(self.target, "--pr-body", env={"PR_BODY": GOOD_PR_BODY.replace(meant, by_accident)})
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("links one line of limits.py (#L7)", result.stdout)
+        self.assertIn("[limits.py:7]", result.stdout)
+
+    def test_where_to_look_with_only_a_skip_line_passes(self):
+        body = GOOD_PR_BODY.split("**Read closely**")[0] + "**Skip** site.py:10, a comment.\n"
+        result = run_verify(self.target, "--pr-body", env={"PR_BODY": body})
+        self.assertEqual(result.returncode, 0, result.stdout)
 
 
 if __name__ == "__main__":

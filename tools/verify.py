@@ -10,6 +10,7 @@ is where any change to it, or to the files it checks, is made.
 import hashlib
 import json
 import os
+import re
 import sys
 import tomllib
 from pathlib import Path
@@ -35,6 +36,17 @@ PR_BODY_SECTIONS = {
 # marker or push to a bot's PR.
 AUTOMATED_MARKER = "<!-- house-style: automated PR, files reviewed elsewhere -->"
 DEPENDENCY_BOTS = {"dependabot[bot]", "renovate[bot]"}
+_GROUP_AFTER_READ_CLOSELY = re.compile(r"\*\*Skim\*\*|\*\*Skip\*\*|^## ", re.MULTILINE)
+_MARKDOWN_LINK = re.compile(r"\[([^\]]*)\]\(([^)\s]*)\)")
+_ONE_LINE_ANCHOR = re.compile(r"#L(\d+)$")
+_WEB_ADDRESS = re.compile(r"https?://\S+")
+# A file and a line as people write them: `site.py:10` or `lib/sort.js:31-40`.
+_FILE_AND_LINE = re.compile(r"[\w./-]+\.[a-z]{1,5}:\d+(?:-\d+)?")
+UNLINKED_LINES = "Read closely names {} without a link: link it to those lines at the PR's head commit (#L10-L20)"
+ONE_LINE_LINK = (
+    "Read closely links one line of {} (#L{}): link the whole function or block (#L10-L20). "
+    "If one line is all there is to read, show the line in the link's words, like [{}:{}]"
+)
 
 
 def managed_file_findings(managed_hashes):
@@ -97,12 +109,34 @@ def is_automated_pr(body, author):
     return AUTOMATED_MARKER in body or author in DEPENDENCY_BOTS
 
 
+def read_closely_entries(body):
+    """Each list entry under Read closely, in Where to look."""
+    where_to_look = body.partition("## Where to look")[2]
+    after_heading = where_to_look.partition("**Read closely**")[2]
+    group = _GROUP_AFTER_READ_CLOSELY.split(after_heading, maxsplit=1)[0]
+    return [line.strip() for line in group.splitlines() if line.strip().startswith("- ")]
+
+
+def link_findings(entry):
+    """What is wrong with one entry's links: lines named without a link, or a link to one line by accident."""
+    findings = []
+    for words, address in _MARKDOWN_LINK.findall(entry):
+        one_line = _ONE_LINE_ANCHOR.search(address)
+        if one_line and f":{one_line[1]}" not in words:
+            file_name = address.split("#")[0].rsplit("/", 1)[-1]
+            findings.append(ONE_LINE_LINK.format(words, one_line[1], file_name, one_line[1]))
+    outside_links = _WEB_ADDRESS.sub("", _MARKDOWN_LINK.sub("", entry))
+    findings += [UNLINKED_LINES.format(named) for named in _FILE_AND_LINE.findall(outside_links)]
+    return findings
+
+
 def pr_body_findings(body):
-    return [
+    missing = [
         f"PR description is missing {what} ({marker})"
         for marker, what in PR_BODY_SECTIONS.items()
         if marker not in body
     ]
+    return missing + [finding for entry in read_closely_entries(body) for finding in link_findings(entry)]
 
 
 def report(findings, advice):
