@@ -30,8 +30,13 @@ None
 - **Cold read:** nothing stopped it.
 
 ## Where to look
-**Read closely**
-- site.py:10-20: the new threshold.
+**Read closely** (about 10 of 40 changed lines)
+- [site.py:10-20](https://github.com/acme/demo/blob/0a1b2c3/site.py#L10-L20) `is_late`: the new threshold.
+- [limits.py:7](https://github.com/acme/demo/blob/0a1b2c3/limits.py#L7): the one number that changed.
+- `docs/guide.md`, the part on late trains: no lines to point at.
+
+**Skim**
+- site.py:30 and [tests/test_site.py](https://github.com/acme/demo/blob/0a1b2c3/tests/test_site.py#L5): tested.
 """
 
 
@@ -445,6 +450,60 @@ class VerifyTest(unittest.TestCase):
         result = run_verify(self.target, "--pr-body", env={"PR_BODY": body})
         self.assertEqual(result.returncode, 1)
         self.assertIn("fresh reader", result.stdout)
+
+    def read_closely_result(self, group):
+        """The check's result for GOOD_PR_BODY with this text as its Read closely group."""
+        before, after = GOOD_PR_BODY.split("**Read closely** (about 10 of 40 changed lines)\n")
+        body = f"{before}{group}\n\n**Skim**{after.split('**Skim**')[1]}"
+        return run_verify(self.target, "--pr-body", env={"PR_BODY": body})
+
+    def test_read_closely_lines_named_without_a_link_fail(self):
+        for unlinked in ("`site.py:10-20`", "site.py:10", "`lib/late/site.py:10`", "build.gradle:4"):
+            groups = [
+                f"**Read closely**\n- {unlinked}: why.",
+                f"**Read closely**\n* {unlinked}: why.",
+                f"**Read closely:** {unlinked}",
+            ]
+            for group in groups:
+                with self.subTest(group=group):
+                    result = self.read_closely_result(group)
+                    self.assertEqual(result.returncode, 1, result.stdout)
+                    self.assertIn(f"names {unlinked.strip('`')} without a link", result.stdout)
+
+    def test_a_read_closely_link_to_one_line_must_give_the_line_number(self):
+        blob = "https://github.com/acme/demo/blob/0a1b2c3"
+        by_accident = [
+            f"[limits.py]({blob}/limits.py#L7)",
+            f"[limits.py:7-20]({blob}/limits.py#L7)",
+            f"[limits.py:70]({blob}/limits.py#L7)",
+            f"{blob}/limits.py#L7.",
+        ]
+        for link in by_accident:
+            with self.subTest(link=link):
+                result = self.read_closely_result(f"**Read closely**\n- {link} the one number.")
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("links one line of limits.py (#L7)", result.stdout)
+                self.assertIn("[limits.py:7]", result.stdout)
+
+    def test_read_closely_links_with_brackets_a_title_or_a_bare_range_pass(self):
+        blob = "https://github.com/acme/demo/blob/0a1b2c3"
+        fine = [
+            f"[`rows[0]` in site.py:10-20]({blob}/site.py#L10-L20)",
+            f'[site.py:10-20]({blob}/site.py#L10-L20 "the threshold")',
+            f"{blob}/site.py#L10-L20",
+            "the admin at http://example.com:8080, mini.local:3000 and 127.0.0.1:8282",
+            f"[site.py:10-20]({blob}/site.py#L10-L20) **Skim:** limits.py:7",
+            f"[site.py:10-20]({blob}/site.py#L10-L20)\n\n### Skim\n- limits.py:7",
+        ]
+        for entry in fine:
+            with self.subTest(entry=entry):
+                result = self.read_closely_result(f"**Read closely**\n- {entry}: why.")
+                self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_where_to_look_with_only_a_skip_line_passes(self):
+        body = GOOD_PR_BODY.split("**Read closely**")[0] + "**Skip** site.py:10, a comment.\n"
+        result = run_verify(self.target, "--pr-body", env={"PR_BODY": body})
+        self.assertEqual(result.returncode, 0, result.stdout)
 
 
 if __name__ == "__main__":

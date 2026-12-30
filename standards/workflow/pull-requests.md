@@ -72,6 +72,12 @@ New words lists each new or changed line people will read, and where it shows. I
 code comments. Barry can then read the words without hunting through the diff. A PR with none says
 "None". The same New words, summary and Read closely list go in the reply to Barry.
 
+Under Read closely, link each file and line number to those lines at the PR's head commit. The
+link covers the whole function or block, so Barry can open it and read. A link to one line is fine
+when that line is all there is to read. Its text then gives the line number:
+`[verify.py:29](...#L29)`. The house check refuses a file and line number with no link. It also
+refuses a link to one line when the link's text doesn't give the line number.
+
 ## The repo's CI
 
 The house check (`house.yml`) is the same everywhere. The repo's own CI workflow follows the same
