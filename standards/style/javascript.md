@@ -88,6 +88,11 @@ rule; the differences listed here already have their reason.
 - Await every promise you start, or say in a line why it runs on its own.
 - Every value put into HTML goes through the repo's one escaping helper. Never build HTML from
   unescaped strings.
+- HTML in code keeps to the line length. Prettier can't wrap a template, so break it yourself: name
+  each part first, then put one element on a line. A condition that's longer than a line doesn't go
+  inside a template. Give it a name above.
+- Past three arguments, pass one object with named keys. Never pass a bare `true` or `false` beside
+  other arguments: `fillField(fields, name, value, true)` doesn't say what it turns on.
 
 ## TypeScript
 
@@ -100,5 +105,8 @@ rule; the differences listed here already have their reason.
 - `strict` is on. No `any` without a comment giving the reason.
 - Give text from a fixed list its own type, so the type check catches typos:
   `type Status = "open" | "done"`.
+- A shape is written once, as a type. What a caller must pass, or what a record holds, is a type
+  that others import. It isn't a comment that lists the fields, or a second type written out where
+  it's used.
 - Types shared between two workspaces (a Worker and a site) live in one shared module, and a
   change to it changes both sides in the same PR.

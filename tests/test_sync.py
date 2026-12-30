@@ -27,6 +27,7 @@ None
 - **Second review:** low on the fixes.
 - **Further reviews:** not recommended.
 - **Simplify:** nothing to fix.
+- **Cold read:** nothing stopped it.
 
 ## Where to look
 **Read closely**
@@ -438,6 +439,12 @@ class VerifyTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("Where to look", result.stdout)
         self.assertIn("/simplify", result.stdout)
+
+    def test_a_pr_body_without_the_cold_read_fails(self):
+        body = GOOD_PR_BODY.replace("- **Cold read:** nothing stopped it.\n", "")
+        result = run_verify(self.target, "--pr-body", env={"PR_BODY": body})
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("fresh reader", result.stdout)
 
 
 if __name__ == "__main__":
