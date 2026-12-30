@@ -293,6 +293,15 @@ class JavaScriptTest(unittest.TestCase):
         self.assertEqual(style_check.findings_for("site/icon.js", icon, set()), [])
         self.assertEqual(style_check.findings_for("site/count.js", commented, set()), [])
 
+    def test_a_regex_or_comment_inside_a_template_does_not_end_it_early(self):
+        found = javascript("""
+            const quoted = `<q>${text.replace(/"/g, "&quot;").replace(/'/g, "&#39;")}</q>`;
+            const a = 1;
+            const half = `${total / 2 /* not "}" yet */}`;
+            const b = 2;
+        """)
+        self.assertEqual(names(found), ["a", "b"])
+
     def test_html_in_a_template_inside_a_template_is_still_read(self):
         row = '<li class="row"><a href="${row.address}">${escape(row.label)}</a> ${row.count} left</li>'
         source = f'const list = `<p>${{rows.map((row) => `{row * 2}`).join("")}}</p>`;\nconst q = 1;\n'

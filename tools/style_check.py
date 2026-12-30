@@ -390,7 +390,7 @@ def mask(source, kotlin=False):
             continue
         code.append(char)
         if not char.isspace():
-            regex_may_start = char in REGEX_MAY_FOLLOW or source.endswith("return", 0, position + 1)
+            regex_may_start = regex_may_follow(source, position)
         position += 1
     return "".join(code).split("\n"), "".join(comments).split("\n")
 
@@ -410,18 +410,38 @@ def template_end(source, start):
     return position
 
 
+def regex_may_follow(source, position):
+    """Whether a `/` after the character at position would start a regex literal, not divide."""
+    return source[position] in REGEX_MAY_FOLLOW or source.endswith("return", 0, position + 1)
+
+
+def comment_end(source, start):
+    """The index just past the `//` or `/*` comment that opens at start."""
+    closing = "\n" if source.startswith("//", start) else "*/"
+    end = source.find(closing, start + 2)
+    return len(source) if end == -1 else end + len(closing)
+
+
 def expression_end(source, start):
     """The index just past the `}` that closes a template's `${...}`, whose code begins at start."""
     position, depth = start, 1
+    regex_may_start = True
     while position < len(source) and depth:
         char = source[position]
-        if char in ('"', "'", "`"):
-            position = string_end(source, position, char)
+        if source.startswith(("//", "/*"), position):
+            position = comment_end(source, position)
+            continue
+        is_regex = char == "/" and regex_may_start
+        if char in ('"', "'", "`") or is_regex:
+            position = string_end(source, position, "/" if is_regex else char)
+            regex_may_start = False
             continue
         if char == "{":
             depth += 1
         elif char == "}":
             depth -= 1
+        if not char.isspace():
+            regex_may_start = regex_may_follow(source, position)
         position += 1
     return position
 
