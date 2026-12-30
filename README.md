@@ -7,7 +7,7 @@ copied into every repo I work on, so every session follows them, local or in the
 ## The loop
 
 Every change goes on a branch and through a draft PR. When the work is done, before the PR is
-marked ready, the `finish-pr` skill runs four steps in order:
+marked ready, the `finish-pr` skill runs five steps in order:
 
 1. **[`review-effort`](skills/review-effort/SKILL.md)** picks how hard to review from the size and
    risk of the diff: one low review for a small, well-understood change; medium then low for a
@@ -15,10 +15,13 @@ marked ready, the `finish-pr` skill runs four steps in order:
    more than two rounds; after that it hands back to me with what's left.
 2. **`/simplify`** runs in every review round, against the style pages below. Reviews look for
    bugs; this looks for code that is harder to read than it needs to be.
-3. **The words check** runs in every review round too. A fresh reader gets the new and changed
+3. **The cold read** runs in every review round too. A fresh reader gets the functions the
+   branch wrote or changed and the style pages, but not the PR's description or the conversation
+   behind it. It lists each place it had to stop and work something out, and those get fixed.
+4. **The words check** runs in every review round too. A fresh reader gets the new and changed
    words and [writing.md](standards/style/writing.md), but not the code. It flags any line a
    person wouldn't say. The PR lists these words under **New words**, so I can read them first.
-4. **[`review-guide`](skills/review-guide/SKILL.md)** ends the PR description with a **Where to
+5. **[`review-guide`](skills/review-guide/SKILL.md)** ends the PR description with a **Where to
    look** section that sorts the diff by how much a person needs to see it:
 
    ```
@@ -38,8 +41,8 @@ marked ready, the `finish-pr` skill runs four steps in order:
    I read the two to six places that need a person and let the tools vouch for the rest.
 
 The PR description also carries a review summary: the level of each review and why, whether more
-review is worth it, and what `/simplify` found. A CI check refuses a ready PR without it, so the
-loop is something the repo enforces, not a request in a prompt.
+review is worth it, what `/simplify` found, and where the cold read stopped. A CI check refuses a
+ready PR without it, so the loop is something the repo enforces, not a request in a prompt.
 
 Other habits that go with it, in [pull-requests.md](standards/workflow/pull-requests.md): PRs stay
 drafts (CI skips drafts) until the work and its reviews are done, so each PR costs one or two CI
