@@ -125,7 +125,11 @@ otherwise be refactored away.
 - The shared style check, `.house/style_check.py`, which reads only the lines a branch adds or
   changes, in Python, JavaScript, TypeScript, Kotlin, HTML and CSS. It refuses one-letter names and
   two-letter codes (rule 1), em dashes in comments, and comments that name a person and a date or
-  cite an issue or PR. It also runs shellcheck on each shell script the branch changes
+  cite an issue or PR. It refuses new names the Names section rules out: `trouble`, `is_bad`, a
+  name that starts with `did`, and a two-word name that starts with `not`. In JavaScript it refuses
+  a line of HTML past 160 characters, outside tests. It notes a comment longer than three lines.
+  A note is printed. It counts as a finding only when the check is run on named files, which is how
+  the edit hook runs it. It also runs shellcheck on each shell script the branch changes
   (practice.md, Shell scripts). It exits 1 on findings and 2 when it could not look. Base:
   `--base HEAD^1` (the merge's first parent) in a PR's CI run, else the merge-base with the newer
   of `main` and `origin/main`. Every repo's CI runs it. A name a repo may use on purpose (a

@@ -110,6 +110,24 @@ class PythonTest(unittest.TestCase):
         """)
         self.assertEqual(found, [(3, style_check.DASH_MESSAGE)])
 
+    def test_names_the_names_section_rules_out_are_refused(self):
+        found = python("""
+            def did_not_go(save_trouble, is_bad):
+                not_yet = 1
+        """)
+        self.assertEqual(names(found), ["did_not_go", "is_bad", "not_yet", "save_trouble"])
+
+    def test_words_that_only_look_ruled_out_are_allowed(self):
+        found = python("""
+            def troubleshoot(notes, didactic, is_badge, is_bad_request):
+                not_found = notice = nothing = 1
+                not_for_sale = did = 2
+        """)
+        self.assertEqual(found, [])
+
+    def test_a_ruled_out_name_the_repo_allows_is_not_refused(self):
+        self.assertEqual(python("not_before = _not_before = 1\n", allowed={"not_before"}), [])
+
 
 class PageTest(unittest.TestCase):
     def test_a_page_inline_script_is_read_on_its_own_lines(self):
@@ -218,6 +236,78 @@ class JavaScriptTest(unittest.TestCase):
         """)
         self.assertEqual([line for line, _ in found], [2])
 
+    def test_names_the_names_section_rules_out_are_refused(self):
+        found = javascript("""
+            const notYet = 1;
+            function didSend(saveTrouble) {}
+            const isBad = (mailTrouble) => mailTrouble;
+            const { status: NOT_TOLD } = record;
+            const kind = {
+              didNotGo: (maker) => skip(maker),
+              recordTrouble: async function (why) {},
+            };
+        """)
+        ruled_out = [
+            "NOT_TOLD",
+            "didNotGo",
+            "didSend",
+            "isBad",
+            "mailTrouble",
+            "notYet",
+            "recordTrouble",
+            "saveTrouble",
+        ]
+        self.assertEqual(names(found), ruled_out)
+
+    def test_a_function_key_after_a_ternary_is_still_read(self):
+        found = javascript("const kind = { isOn: count ? 1 : 2, didNotGo: (maker) => skip(maker) };")
+        self.assertEqual(names(found), ["didNotGo"])
+
+    def test_a_use_of_a_ruled_out_name_is_left_alone(self):
+        found = javascript("""
+            const problem = login.trouble || saveTrouble(notYet);
+            const notFound = (request) => page(request, notForSale);
+            const send = isReady ? post(notYet) : (value) => value;
+            const skip = isReady ? notYet : (value) => value;
+            const kind = { isReady: count ? 1 : 2, didNotGo: skip };
+        """)
+        self.assertEqual(found, [])
+
+    def test_a_long_line_of_html_in_a_template_is_refused(self):
+        link = '<a class="button" href="${safeUrl(address)}">${escape(label)}</a>'
+        source = f"const row = html`<li>{link * 3}</li>`;\nconst text = `{'word ' * 40}`;\n"
+        found = style_check.findings_for("admin/page.js", source, set())
+        self.assertEqual(found, [(1, style_check.HTML_LINE_MESSAGE.format(len(source.split("\n")[0])))])
+
+    def test_long_html_is_left_alone_in_a_test_and_in_code(self):
+        expected = f"assert.equal(html, '<li>{'<b>word</b>' * 20}</li>');\n"
+        typed = f"const rows: Map<string, Array<number>> = {' + '.join(['count'] * 40)};\n"
+        self.assertEqual(style_check.findings_for("tests/page.test.js", expected, set()), [])
+        self.assertEqual(style_check.findings_for("admin/page.ts", typed, set()), [])
+
+    def test_a_long_line_with_one_tag_or_one_long_value_is_left_alone(self):
+        usage = f"const usage = 'usage: tool <file> {'word ' * 40}';\n"
+        icon = f"""const icon = '<svg viewBox="0 0 24 24"><path d="{"M12 2 " * 30}"/></svg>';\n"""
+        commented = f"const count = 1; // was <b>{'word ' * 40}</b> in the old page\n"
+        self.assertEqual(style_check.findings_for("tools/run.js", usage, set()), [])
+        self.assertEqual(style_check.findings_for("site/icon.js", icon, set()), [])
+        self.assertEqual(style_check.findings_for("site/count.js", commented, set()), [])
+
+    def test_a_regex_or_comment_inside_a_template_does_not_end_it_early(self):
+        found = javascript("""
+            const quoted = `<q>${text.replace(/"/g, "&quot;").replace(/'/g, "&#39;")}</q>`;
+            const a = 1;
+            const half = `${total / 2 /* not "}" yet */}`;
+            const b = 2;
+        """)
+        self.assertEqual(names(found), ["a", "b"])
+
+    def test_html_in_a_template_inside_a_template_is_still_read(self):
+        row = '<li class="row"><a href="${row.address}">${escape(row.label)}</a> ${row.count} left</li>'
+        source = f'const list = `<p>${{rows.map((row) => `{row * 2}`).join("")}}</p>`;\nconst q = 1;\n'
+        found = style_check.findings_for("admin/page.js", source, set())
+        self.assertEqual(sorted(line for line, _ in found), [1, 2])
+
 
 class KotlinTest(unittest.TestCase):
     def test_declarations_catch_parameters_and_long_lambdas_are_refused(self):
@@ -246,6 +336,17 @@ class KotlinTest(unittest.TestCase):
             var i = 0
         ''')
         self.assertEqual(found, [])
+
+    def test_names_the_names_section_rules_out_are_refused(self):
+        found = kotlin("""
+            val notYet = 1
+            val (notTold, other) = pair
+            fun didSend(saveTrouble: String): Boolean {
+                try { run() } catch (mailTrouble: IOException) { report() }
+                return true
+            }
+        """)
+        self.assertEqual(names(found), ["didSend", "mailTrouble", "notTold", "notYet", "saveTrouble"])
 
 
 class ChangedLinesTest(unittest.TestCase):
@@ -319,6 +420,36 @@ class ChangedLinesTest(unittest.TestCase):
     def test_a_clean_branch_passes(self):
         (self.repo / "old.py").write_text("x0 = 1\nn = 2\ntotal = 3\n")
         self.assertEqual(self.run_check().returncode, 0)
+
+    def test_a_comment_past_three_lines_is_a_note_that_only_counts_for_a_named_file(self):
+        (self.repo / "new.py").write_text(
+            "count = 0\n\n# one\n# two\n# three\n# four\ntotal = 1\n# one\n# two\n# three\n"
+        )
+        (self.repo / "new.js").write_text(
+            "const count = 0;\n\n/* one\n two\n three\n four\n five */\nconst total = 1; // fine\n"
+        )
+        whole_branch = self.run_check()
+        self.assertEqual(whole_branch.returncode, 0, whole_branch.stderr)
+        self.assertIn("new.py:3: comment of 4 lines", whole_branch.stderr)
+        self.assertIn("new.js:3: comment of 5 lines", whole_branch.stderr)
+        self.assertNotIn("new.py:8", whole_branch.stderr)
+        self.assertEqual(self.run_check("new.py").returncode, 1)
+
+    def test_a_file_header_and_a_doc_block_are_not_noted(self):
+        header = "#!/usr/bin/env python3\n# one\n# two\n# three\n# four\ntotal = 1\n"
+        doc_block = "/**\n * Sends it.\n * @param {string} name\n * @returns {string}\n */\n"
+        documented = f"const count = 0;\n\n{doc_block}function send(name) {{}}\n"
+        (self.repo / "tool.py").write_text(header)
+        (self.repo / "send.js").write_text(documented)
+        result = self.run_check("tool.py", "send.js")
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+
+    def test_a_long_comment_the_branch_did_not_touch_is_not_noted(self):
+        (self.repo / "old.py").write_text("x0 = 1\n\n# one\n# two\n# three\n# four\nn = 2\n")
+        self.git("commit", "-q", "-am", "a long comment")
+        (self.repo / "old.py").write_text("x0 = 1\n\n# one\n# two\n# three\n# four\nn = 2\ntotal = 3\n")
+        result = self.run_check("--base", "HEAD", "old.py")
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
 
     def test_a_missing_base_cannot_be_checked(self):
         result = self.run_check("--base", "no-such-ref")
