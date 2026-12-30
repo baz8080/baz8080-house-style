@@ -126,7 +126,7 @@ class PythonTest(unittest.TestCase):
         self.assertEqual(found, [])
 
     def test_a_ruled_out_name_the_repo_allows_is_not_refused(self):
-        self.assertEqual(python("not_before = 1\n", allowed={"not_before"}), [])
+        self.assertEqual(python("not_before = _not_before = 1\n", allowed={"not_before"}), [])
 
 
 class PageTest(unittest.TestCase):
@@ -259,12 +259,17 @@ class JavaScriptTest(unittest.TestCase):
         ]
         self.assertEqual(names(found), ruled_out)
 
+    def test_a_function_key_after_a_ternary_is_still_read(self):
+        found = javascript("const kind = { isOn: count ? 1 : 2, didNotGo: (maker) => skip(maker) };")
+        self.assertEqual(names(found), ["didNotGo"])
+
     def test_a_use_of_a_ruled_out_name_is_left_alone(self):
         found = javascript("""
             const problem = login.trouble || saveTrouble(notYet);
             const notFound = (request) => page(request, notForSale);
             const send = isReady ? post(notYet) : (value) => value;
             const skip = isReady ? notYet : (value) => value;
+            const kind = { isReady: count ? 1 : 2, didNotGo: skip };
         """)
         self.assertEqual(found, [])
 
@@ -283,8 +288,10 @@ class JavaScriptTest(unittest.TestCase):
     def test_a_long_line_with_one_tag_or_one_long_value_is_left_alone(self):
         usage = f"const usage = 'usage: tool <file> {'word ' * 40}';\n"
         icon = f"""const icon = '<svg viewBox="0 0 24 24"><path d="{"M12 2 " * 30}"/></svg>';\n"""
+        commented = f"const count = 1; // was <b>{'word ' * 40}</b> in the old page\n"
         self.assertEqual(style_check.findings_for("tools/run.js", usage, set()), [])
         self.assertEqual(style_check.findings_for("site/icon.js", icon, set()), [])
+        self.assertEqual(style_check.findings_for("site/count.js", commented, set()), [])
 
     def test_html_in_a_template_inside_a_template_is_still_read(self):
         row = '<li class="row"><a href="${row.address}">${escape(row.label)}</a> ${row.count} left</li>'
@@ -324,11 +331,13 @@ class KotlinTest(unittest.TestCase):
     def test_names_the_names_section_rules_out_are_refused(self):
         found = kotlin("""
             val notYet = 1
+            val (notTold, other) = pair
             fun didSend(saveTrouble: String): Boolean {
+                try { run() } catch (mailTrouble: IOException) { report() }
                 return true
             }
         """)
-        self.assertEqual(names(found), ["didSend", "notYet", "saveTrouble"])
+        self.assertEqual(names(found), ["didSend", "mailTrouble", "notTold", "notYet", "saveTrouble"])
 
 
 class ChangedLinesTest(unittest.TestCase):

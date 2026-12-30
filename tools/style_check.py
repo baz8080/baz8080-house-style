@@ -88,8 +88,8 @@ HTML_LINE_MAX = 160
 HTML_LINE_MESSAGE = "HTML line of {} characters: name each part first, then put one element on a line"
 # general.md, Comments: a line or two. A fourth line is where a note starts.
 COMMENT_LINES_MAX = 3
-# A file's opening comment may start under a shebang.
-HEADER_LINES = 2
+# A file's opening comment starts on line 1, or on line 2 under a shebang.
+HEADER_STARTS_BY = 2
 COMMENT_NOTE = "comment of {} lines: give the reason in a line or two, and put the rest in the commit or the PR"
 EM_DASH = "\u2014"
 DASH_MESSAGE = "em dash: the house dash is a spaced hyphen"
@@ -104,8 +104,10 @@ _JS_CLASSIC_FOR = re.compile(rf"\bfor\s*\(\s*(?:var|let)\s+({_NAME})\s*=[^;]*;")
 _JS_CATCH = re.compile(rf"\bcatch\s*\(\s*({_NAME})")
 _JS_FUNCTION = re.compile(r"\bfunction\b\s*\*?\s*[\w$]*\s*\(([^)]*)\)")
 _JS_FUNCTION_NAME = re.compile(rf"\bfunction\b\s*\*?\s*({_NAME})")
-# An object's key whose value is a function: `send: (maker) =>` or `send: async function`.
-_JS_FUNCTION_KEY = re.compile(rf"({_NAME})\s*:\s*(?:async\s+)?(?:function\b|\([^()]*\)\s*=>|{_NAME}\s*=>)")
+# An object's key whose value is a function: `send: (maker) =>` or `send: async function`. A key
+# starts a line or follows `{` or `,`, which keeps out `isReady ? first : (value) =>`.
+_FUNCTION_VALUE = rf"(?:async\s+)?(?:function\b|\([^()]*\)\s*=>|{_NAME}\s*=>)"
+_JS_FUNCTION_KEY = re.compile(rf"(?:^|[{{,])\s*({_NAME})\??\s*:\s*{_FUNCTION_VALUE}")
 # The return type may not hold a `(`, or `send(name) : (value) =>` would read `name` as a parameter.
 _JS_ARROW_PARAMS = re.compile(rf"(?:\(([^()]*)\)|\b({_NAME}))\s*(?::\s*[^=(]+?)?=>")
 _KOTLIN_DECLARATION = re.compile(rf"\b(?:val|var)\s+({_NAME})")
@@ -172,7 +174,7 @@ def is_excluded(path, excludes):
 
 
 def is_test(path):
-    """A test may hold a page as served, or the HTML it expects, on one long line."""
+    """Whether a file is a test: in a test folder, or named like `page.test.js` or `page.spec.ts`."""
     file = Path(path)
     return any(part in TEST_FOLDERS for part in file.parts) or ".test." in file.name or ".spec." in file.name
 
@@ -246,9 +248,14 @@ def coordinate_pairs(source):
     return {name for name in found if name[0] + ("y" if name[1] == "x" else "x") in found}
 
 
+def is_allowed(name, allowed):
+    """Whether the repo allows this name on purpose, with or without a leading underscore."""
+    return name in allowed or name.lstrip("_") in allowed
+
+
 def refused(name, allowed, loop_variable=False):
     bare = name.lstrip("_")
-    if name in allowed or bare in allowed or bare in ALWAYS_ALLOWED:
+    if is_allowed(name, allowed) or bare in ALWAYS_ALLOWED:
         return False
     if len(bare) == 1:
         return not (loop_variable and bare in LOOP_COUNTERS)
@@ -259,8 +266,8 @@ def length_of(name):
     return "two-letter" if len(name.lstrip("_")) == 2 else "one-letter"
 
 
-def ruled_out(name):
-    """What the Names section of general.md says against a name, or None when it says nothing."""
+def ruled_out_reason(name):
+    """Why the Names section of general.md rules a name out, or None when it doesn't."""
     words = [word.lower() for word in _NAME_WORD.findall(name)]
     if "trouble" in words or "troubles" in words:
         return "says `trouble`: the message about what went wrong is a `problem`"
@@ -274,10 +281,14 @@ def ruled_out(name):
     return None
 
 
-def ruled_out_findings(names, allowed):
-    """A message for each name the file makes up that the Names section rules out."""
-    reasons = ((name, ruled_out(name)) for name in names if name not in allowed)
-    return [f"name `{name}` {reason}" for name, reason in reasons if reason]
+def naming_problem(name, allowed):
+    """A finding for a name the file makes up that the Names section rules out, or None."""
+    reason = None if is_allowed(name, allowed) else ruled_out_reason(name)
+    return f"name `{name}` {reason}" if reason else None
+
+
+def naming_problems(names, allowed):
+    return [problem for name in names if (problem := naming_problem(name, allowed))]
 
 
 def comment_findings(number, comment, issue=_ISSUE):
@@ -291,15 +302,17 @@ def comment_findings(number, comment, issue=_ISSUE):
     return found
 
 
-def python_declared_name(node):
-    """The name a node makes up, as a variable, a parameter or a function. None for any other node."""
+def python_declared(node):
+    """The name a node makes up and what a finding calls it, or (None, None) for any other node."""
     if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
-        return node.id
+        return node.id, "name"
     if isinstance(node, ast.arg):
-        return node.arg
+        return node.arg, "parameter"
+    if isinstance(node, ast.ExceptHandler) and node.name:
+        return node.name, "error name"
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-        return node.name
-    return None
+        return node.name, "function name"
+    return None, None
 
 
 def python_findings(source, allowed):
@@ -321,19 +334,14 @@ def python_findings(source, allowed):
             loop_targets.update(id(target) for target in ast.walk(node.target))
     found = []
     for node in ast.walk(tree):
-        if id(node) in one_liners:
+        name, kind = python_declared(node)
+        if name is None or id(node) in one_liners:
             continue
-        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
-            if refused(node.id, allowed, loop_variable=id(node) in loop_targets):
-                found.append((node.lineno, f"{length_of(node.id)} name `{node.id}`"))
-        elif isinstance(node, ast.arg) and refused(node.arg, allowed):
-            found.append((node.lineno, f"{length_of(node.arg)} parameter `{node.arg}`"))
-        elif isinstance(node, ast.ExceptHandler) and node.name and refused(node.name, allowed):
-            found.append((node.lineno, f"{length_of(node.name)} error name `{node.name}`: call it `error`"))
-        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and refused(node.name, allowed):
-            found.append((node.lineno, f"{length_of(node.name)} function name `{node.name}`"))
-        if name := python_declared_name(node):
-            found += [(node.lineno, message) for message in ruled_out_findings([name], allowed)]
+        if refused(name, allowed, loop_variable=id(node) in loop_targets):
+            advice = ": call it `error`" if kind == "error name" else ""
+            found.append((node.lineno, f"{length_of(name)} {kind} `{name}`{advice}"))
+        if problem := naming_problem(name, allowed):
+            found.append((node.lineno, problem))
     try:
         for token in tokenize.generate_tokens(io.StringIO(source).readline):
             if token.type == tokenize.COMMENT:
@@ -410,8 +418,10 @@ def expression_end(source, start):
         if char in ('"', "'", "`"):
             position = string_end(source, position, char)
             continue
-        depth += char == "{"
-        depth -= char == "}"
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
         position += 1
     return position
 
@@ -501,108 +511,114 @@ def pattern_names(text):
     return names
 
 
+def arrow_parameters(match):
+    """The text of an arrow's parameters: what its brackets hold, or its one bare name."""
+    return match.group(2) if match.group(1) is None else match.group(1)
+
+
 def javascript_line_findings(line, allowed):
     found = []
+    # Every name the line makes up, for the Names check at the end.
+    declared = [match.group(1) for match in _JS_FUNCTION_NAME.finditer(line)]
+    declared += [match.group(1) for match in _JS_FUNCTION_KEY.finditer(line)]
     loop_starts = {match.end() for match in _JS_FOR_HEADER.finditer(line)}
     counters = {match.group(1) for match in _JS_CLASSIC_FOR.finditer(line)}
     for match in _JS_DECLARATION.finditer(line):
         may_count = not match.group(0).startswith("const") or match.start() in loop_starts
-        for name in parameter_names(match.group(1)) + pattern_names(match.group(1)):
+        names = parameter_names(match.group(1)) + pattern_names(match.group(1))
+        declared += names
+        for name in names:
             if name in counters:
                 continue
             if refused(name, allowed, loop_variable=may_count):
                 found.append(f"{length_of(name)} name `{name}`")
     for match in _JS_CATCH.finditer(line):
+        declared.append(match.group(1))
         if refused(match.group(1), allowed):
             found.append(f"{length_of(match.group(1))} error name `{match.group(1)}`: call it `err` or `error`")
     callables = [(match.group(1), function_is_long(line, match.end())) for match in _JS_FUNCTION.finditer(line)]
     callables += [
-        (match.group(2) if match.group(1) is None else match.group(1), arrow_is_long(line, match.end()))
-        for match in _JS_ARROW_PARAMS.finditer(line)
+        (arrow_parameters(match), arrow_is_long(line, match.end())) for match in _JS_ARROW_PARAMS.finditer(line)
     ]
     for parameters, is_long in callables:
+        names = parameter_names(parameters)
+        declared += names
         if not is_long:
             continue
-        for name in parameter_names(parameters):
+        for name in names:
             if refused(name, allowed):
                 found.append(f"{length_of(name)} parameter `{name}` in a function longer than a line")
-    return found
+    return found + naming_problems(declared, allowed)
 
 
-def javascript_declared_names(line):
-    """The names a line of JavaScript makes up: variables, functions, and parameters that aren't destructured."""
-    names = []
-    for match in _JS_DECLARATION.finditer(line):
-        names += parameter_names(match.group(1)) + pattern_names(match.group(1))
-    names += [match.group(1) for match in _JS_FUNCTION_NAME.finditer(line)]
-    # After a `?`, `name : (value) =>` is the two results of a ternary.
-    names += [match.group(1) for match in _JS_FUNCTION_KEY.finditer(line) if "?" not in line[: match.start()]]
-    for match in _JS_FUNCTION.finditer(line):
-        names += parameter_names(match.group(1))
-    for match in _JS_ARROW_PARAMS.finditer(line):
-        names += parameter_names(match.group(2) if match.group(1) is None else match.group(1))
-    return names
-
-
-def kotlin_declared_names(line):
-    """The names a line of Kotlin makes up: values, functions and parameters."""
-    names = [match.group(1) for match in _KOTLIN_DECLARATION.finditer(line)]
-    names += [match.group(1) for match in _KOTLIN_FUN_NAME.finditer(line)]
-    for match in _KOTLIN_FUN.finditer(line):
-        names += parameter_names(match.group(1))
-    return names
+def count_tags(text):
+    return len(_HTML_TAG.findall(text))
 
 
 def long_html_findings(source):
     """Lines past HTML_LINE_MAX with two tags or more inside a string or template, which Prettier can't wrap."""
-    code, _ = mask(source)
+    source_lines = source.split("\n")
+    if all(len(source_line) <= HTML_LINE_MAX for source_line in source_lines):
+        return []
+    code_lines, comment_lines = mask(source)
     found = []
-    for number, written in enumerate(source.split("\n"), 1):
-        tags_in_strings = len(_HTML_TAG.findall(written)) - len(_HTML_TAG.findall(code[number - 1]))
-        length = len(_LONG_ATTRIBUTE.sub('=""', written))
-        if length > HTML_LINE_MAX and tags_in_strings > 1:
-            found.append((number, HTML_LINE_MESSAGE.format(len(written))))
+    for number, source_line in enumerate(source_lines, 1):
+        tags_outside_strings = count_tags(code_lines[number - 1]) + count_tags(comment_lines[number - 1])
+        tags_in_strings = count_tags(source_line) - tags_outside_strings
+        length_without_long_values = len(_LONG_ATTRIBUTE.sub('=""', source_line))
+        if length_without_long_values > HTML_LINE_MAX and tags_in_strings > 1:
+            found.append((number, HTML_LINE_MESSAGE.format(len(source_line))))
     return found
 
 
 def kotlin_line_findings(line, allowed):
     found = []
+    # Every name the line makes up, for the Names check at the end.
+    declared = [match.group(1) for match in _KOTLIN_FUN_NAME.finditer(line)]
     for match in _KOTLIN_FOR.finditer(line):
-        for name in parameter_names(match.group(1)):
+        names = parameter_names(match.group(1))
+        declared += names
+        for name in names:
             if refused(name, allowed, loop_variable=True):
                 found.append(f"{length_of(name)} loop variable `{name}`")
     for match in _KOTLIN_DECLARATION.finditer(line):
         counter = match.group(0).startswith("var")
+        declared.append(match.group(1))
         if refused(match.group(1), allowed, loop_variable=counter):
             found.append(f"{length_of(match.group(1))} name `{match.group(1)}`")
     for match in _KOTLIN_DESTRUCTURE.finditer(line):
-        for name in parameter_names(match.group(1)):
+        names = parameter_names(match.group(1))
+        declared += names
+        for name in names:
             if refused(name, allowed):
                 found.append(f"{length_of(name)} name `{name}`")
     for match in _KOTLIN_CATCH.finditer(line):
+        declared.append(match.group(1))
         if refused(match.group(1), allowed):
             found.append(f"{length_of(match.group(1))} error name `{match.group(1)}`: call it `error`")
     for match in _KOTLIN_FUN.finditer(line):
-        for name in parameter_names(match.group(1)):
+        names = parameter_names(match.group(1))
+        declared += names
+        for name in names:
             if refused(name, allowed):
                 found.append(f"{length_of(name)} parameter `{name}`")
     for match in _KOTLIN_LAMBDA.finditer(line):
         if not block_stays_open(line, match.start()):
             continue
-        for name in parameter_names(match.group(1)):
+        names = parameter_names(match.group(1))
+        declared += names
+        for name in names:
             if refused(name, allowed):
                 found.append(f"{length_of(name)} parameter `{name}` in a lambda longer than a line")
-    return found
+    return found + naming_problems(declared, allowed)
 
 
 def braced_findings(source, allowed, kotlin):
     code, comments = mask(source, kotlin=kotlin)
     line_findings = kotlin_line_findings if kotlin else javascript_line_findings
-    declared_names = kotlin_declared_names if kotlin else javascript_declared_names
     found = []
     for number, line in enumerate(code, 1):
         found += [(number, message) for message in line_findings(line, allowed)]
-        found += [(number, message) for message in ruled_out_findings(declared_names(line), allowed)]
         found += comment_findings(number, comments[number - 1])
     return found
 
@@ -649,50 +665,54 @@ def findings_for(path, source, allowed):
     if path.endswith(CSS):
         return block_comment_findings(source, _CSS_COMMENT)
     found = braced_findings(source, allowed, kotlin=path.endswith(KOTLIN))
+    # A test may hold a page as served, or the HTML it expects, on one long line.
     if path.endswith(JAVASCRIPT) and not is_test(path):
         found += long_html_findings(source)
     return found
 
 
 def comment_only_lines(path, source):
-    """The numbers of the lines that hold a comment and no code, in the languages with a name check."""
+    """The numbers of the lines of a Python, JavaScript or Kotlin file that hold a comment and no code."""
     if path.endswith(PYTHON):
         tokens = tokenize.generate_tokens(io.StringIO(source).readline)
         comments = (token for token in tokens if token.type == tokenize.COMMENT)
         return [token.start[0] for token in comments if token.line.lstrip().startswith("#")]
-    if not path.endswith(JAVASCRIPT + KOTLIN):
-        return []
-    code, comments = mask(source, kotlin=path.endswith(KOTLIN))
-    return [number for number, comment in enumerate(comments, 1) if comment.strip() and not code[number - 1].strip()]
+    code_lines, comment_lines = mask(source, kotlin=path.endswith(KOTLIN))
+    numbered = enumerate(comment_lines, 1)
+    return [number for number, comment in numbered if comment.strip() and not code_lines[number - 1].strip()]
 
 
 def runs_of(numbers):
     """Each stretch of numbers that follow one another, as (first, last)."""
     runs = []
     for number in numbers:
-        if runs and runs[-1][1] == number - 1:
-            runs[-1] = (runs[-1][0], number)
+        first, last = runs[-1] if runs else (None, None)
+        if last == number - 1:
+            runs[-1] = (first, number)
         else:
             runs.append((number, number))
     return runs
 
 
-def is_documentation(first, source_lines):
+def is_documentation(first_line, source_lines):
     """A file's opening comment, or a `/**` block: they say what a thing is for, as a docstring does."""
-    return first <= HEADER_LINES or source_lines[first - 1].lstrip().startswith("/**")
+    return first_line <= HEADER_STARTS_BY or source_lines[first_line - 1].lstrip().startswith("/**")
 
 
 def comment_notes(changed):
     """A note for each comment the branch touched that runs past COMMENT_LINES_MAX lines."""
     notes = []
-    for path, lines in sorted(changed.items()):
+    for path, changed_numbers in sorted(changed.items()):
+        if not path.endswith(PYTHON + JAVASCRIPT + KOTLIN):
+            continue
         source = Path(path).read_text(encoding="utf-8")
         source_lines = source.split("\n")
-        for first, last in runs_of(comment_only_lines(path, source)):
-            length = last - first + 1
-            is_touched = lines & set(range(first, last + 1))
-            if length > COMMENT_LINES_MAX and is_touched and not is_documentation(first, source_lines):
-                notes.append(f"{path}:{first}: {COMMENT_NOTE.format(length)}")
+        for first_line, last_line in runs_of(comment_only_lines(path, source)):
+            length = last_line - first_line + 1
+            if length <= COMMENT_LINES_MAX or is_documentation(first_line, source_lines):
+                continue
+            if not changed_numbers.isdisjoint(range(first_line, last_line + 1)):
+                notes.append(f"{path}:{first_line}: {COMMENT_NOTE.format(length)}")
     return notes
 
 
@@ -748,7 +768,9 @@ def main(argv):
             file=sys.stderr,
         )
         return 1
-    return 1 if notes and files else 0
+    # Named files mean the edit hook is asking, and it only passes on a finding.
+    notes_count_as_findings = bool(files)
+    return 1 if notes and notes_count_as_findings else 0
 
 
 if __name__ == "__main__":
