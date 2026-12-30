@@ -7,9 +7,9 @@
 Reads Python, JavaScript, TypeScript, Kotlin, a page's inline scripts, and the comments in HTML and
 CSS. Only lines the branch adds or changes are judged, so existing code never fails it, and an
 untracked file counts whole. A shell script the branch changes is run through shellcheck whole
-(practice.md, Shell scripts). A comment that runs past three lines is a note: it is printed, and
-counts as a finding only when files are named, as the edit hook does. Exits 0 clean, 1 with
-findings, 2 when it could not look. A repo's
+(practice.md, Shell scripts). A comment longer than three lines is a note. A note is printed. It
+counts as a finding only when the check is run on named files, which is how the edit hook runs it.
+Exits 0 clean, 1 with findings, 2 when it could not look. A repo's
 extra allowed names, excluded paths and dash rule come from .house/lock.json, written from the
 house-style repo's list of repos. Copied here from the house-style repo, which is where any change
 to it is made.
@@ -85,7 +85,7 @@ _HTML_TAG = re.compile(r"</?[a-z][a-z0-9-]*(?:\s+[a-z:-]+=|\s*/?>)")
 _LONG_ATTRIBUTE = re.compile(r"""=(["'])[^"']{60,}\1""")
 # javascript.md asks for the line length. This leaves room for an element with several attributes.
 HTML_LINE_MAX = 160
-HTML_LINE_MESSAGE = "HTML line of {} characters: name each part first, then put one element on a line"
+HTML_LINE_MESSAGE = "HTML line of {} characters: give each part a name first, then put one element on each line"
 # general.md, Comments: a line or two. A fourth line is where a note starts.
 COMMENT_LINES_MAX = 3
 # A file's opening comment starts on line 1, or on line 2 under a shebang.
@@ -775,7 +775,7 @@ def main(argv):
     if notes:
         print("\n".join(notes), file=sys.stderr)
         print(
-            "\nThese are notes from general.md (Comments). They don't fail a run over the whole branch.\n",
+            "\nThese are notes, from Comments in general.md. A run over the whole branch still passes with them.\n",
             file=sys.stderr,
         )
     if report:
