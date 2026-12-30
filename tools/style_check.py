@@ -1,4 +1,4 @@
-"""Refuse one and two-letter names, em dashes in comments, and comments that say who, when or which issue.
+"""Refuse short and ruled-out names, long HTML lines in scripts, and comments that say who, when or which issue.
 
     python3 .house/style_check.py                 # against the merge-base with main
     python3 .house/style_check.py --base HEAD^1   # a PR's CI run: the merge's first parent
@@ -7,7 +7,9 @@
 Reads Python, JavaScript, TypeScript, Kotlin, a page's inline scripts, and the comments in HTML and
 CSS. Only lines the branch adds or changes are judged, so existing code never fails it, and an
 untracked file counts whole. A shell script the branch changes is run through shellcheck whole
-(practice.md, Shell scripts). Exits 0 clean, 1 with findings, 2 when it could not look. A repo's
+(practice.md, Shell scripts). A comment that runs past three lines is a note: it is printed, and
+counts as a finding only when files are named, as the edit hook does. Exits 0 clean, 1 with
+findings, 2 when it could not look. A repo's
 extra allowed names, excluded paths and dash rule come from .house/lock.json, written from the
 house-style repo's list of repos. Copied here from the house-style repo, which is where any change
 to it is made.
@@ -39,6 +41,7 @@ PROSE = (".md", ".sh")
 # Gradle writes gradlew.
 EXCLUDED_PARTS = ("vendor", "node_modules", ".house", "gradlew", "fixtures")
 EXCLUDED_SUFFIXES = (".min.js", ".min.css")
+TEST_FOLDERS = ("test", "tests", "__tests__")
 _SHEBANG = re.compile(r"#!\s*/(?:usr/)?bin/(?:env\s+)?(?:ba|da)?sh\b")
 # SC2329 calls a trap handler "never invoked" whenever the script's last line is an exit, in 0.11 and
 # 0.12; try dropping this when house.yml's shellcheck pin moves.
@@ -52,6 +55,10 @@ TWO_LETTER_WORDS = set(
     " ok ol on or os ox pi pm px py re so td th to tr ts tz ui uk ul up us vs we xs ys".split()
 )
 _NUMBERED = re.compile(r"[a-z]\d")
+# The words in `didNotGo`, `did_not_go` and `HTMLParser`.
+_NAME_WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
+# The usual name for the page or handler that answers a 404.
+NOT_FOUND = ["not", "found"]
 _COORDINATE = re.compile(r"\b[a-z][xy]\b")
 # A `/` after one of these, or after `return`, starts a regex literal rather than a division.
 REGEX_MAY_FOLLOW = "(,=:[!&|?{};+-*%<>~^"
@@ -72,6 +79,14 @@ _SCRIPT = re.compile(r"<script\b(?![^>]*json)[^>]*>(.*?)</script", re.IGNORECASE
 _STYLE = re.compile(r"<style\b[^>]*>(.*?)</style", re.IGNORECASE | re.DOTALL)
 _HTML_COMMENT = re.compile(r"<!--.*?-->|\{#.*?#\}", re.DOTALL)
 _CSS_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
+# An opening tag with an attribute or nothing, or a closing tag. `a <b && c> d` isn't one.
+_HTML_TAG = re.compile(r"</?[a-z][a-z0-9-]*(?:\s+[a-z:-]+=|\s*/?>)")
+# javascript.md asks for the line length. This leaves room for one element with a long link or class list.
+HTML_LINE_MAX = 160
+HTML_LINE_MESSAGE = "HTML line of {} characters: name each part first, then put one element on a line"
+# general.md, Comments: a line or two. A fourth line is where a note starts.
+COMMENT_LINES_MAX = 3
+COMMENT_NOTE = "comment of {} lines: give the reason in a line or two, and put the rest in the commit or the PR"
 EM_DASH = "\u2014"
 DASH_MESSAGE = "em dash: the house dash is a spaced hyphen"
 ISSUE_MESSAGE = "comment cites an issue or PR; that belongs in the commit message"
@@ -84,12 +99,14 @@ _JS_FOR_HEADER = re.compile(r"\bfor\s*(?:await\s*)?\(\s*(?=(?:var|let|const)\b)"
 _JS_CLASSIC_FOR = re.compile(rf"\bfor\s*\(\s*(?:var|let)\s+({_NAME})\s*=[^;]*;")
 _JS_CATCH = re.compile(rf"\bcatch\s*\(\s*({_NAME})")
 _JS_FUNCTION = re.compile(r"\bfunction\b\s*\*?\s*[\w$]*\s*\(([^)]*)\)")
+_JS_FUNCTION_NAME = re.compile(rf"\bfunction\b\s*\*?\s*({_NAME})")
 _JS_ARROW_PARAMS = re.compile(rf"(?:\(([^()]*)\)|\b({_NAME}))\s*(?::\s*[^=]+?)?=>")
 _KOTLIN_DECLARATION = re.compile(rf"\b(?:val|var)\s+({_NAME})")
 _KOTLIN_DESTRUCTURE = re.compile(r"\b(?:val|var)\s+\(([^)]*)\)")
 _KOTLIN_FOR = re.compile(r"\bfor\s*\(\s*\(?([^)]*?)\)?\s+in\b")
 _KOTLIN_CATCH = re.compile(rf"\bcatch\s*\(\s*({_NAME})\s*:")
 _KOTLIN_FUN = re.compile(r"\bfun\b[^(]*\(([^)]*)\)")
+_KOTLIN_FUN_NAME = re.compile(rf"\bfun\b[^(]*?({_NAME})\s*\(")
 _KOTLIN_LAMBDA = re.compile(r"\{\s*([\w\s,:<>?]+?)\s*->")
 
 
@@ -145,6 +162,12 @@ def is_excluded(path, excludes):
         or any(part in EXCLUDED_PARTS for part in Path(path).parts)
         or any(path.startswith(prefix) for prefix in excludes)
     )
+
+
+def is_test(path):
+    """A test may hold a page as served, or the HTML it expects, on one long line."""
+    file = Path(path)
+    return any(part in TEST_FOLDERS for part in file.parts) or ".test." in file.name or ".spec." in file.name
 
 
 def is_checked(path, excludes):
@@ -229,6 +252,27 @@ def length_of(name):
     return "two-letter" if len(name.lstrip("_")) == 2 else "one-letter"
 
 
+def ruled_out(name):
+    """What the Names section of general.md says against a name, or None when it says nothing."""
+    words = [word.lower() for word in _NAME_WORD.findall(name)]
+    if "trouble" in words or "troubles" in words:
+        return "says `trouble`: the message about what went wrong is a `problem`"
+    if words[:2] == ["is", "bad"]:
+        return "says a thing is bad: state the plain fact, like `requires_action`"
+    if len(words) > 1 and words[0] == "did":
+        return "starts with `did`: state a plain fact, like `missed_last_night`"
+    # Two words only, as a longer one is often a phrase people use: `not_for_sale`.
+    if len(words) == 2 and words[0] == "not" and words != NOT_FOUND:
+        return "starts with `not`: name it for what it is, not what it lacks"
+    return None
+
+
+def ruled_out_findings(names, allowed):
+    """A message for each name the file makes up that the Names section rules out."""
+    reasons = ((name, ruled_out(name)) for name in names if name not in allowed)
+    return [f"name `{name}` {reason}" for name, reason in reasons if reason]
+
+
 def comment_findings(number, comment, issue=_ISSUE):
     found = []
     if _PERSON_DATE.match(comment):
@@ -238,6 +282,17 @@ def comment_findings(number, comment, issue=_ISSUE):
     if EM_DASH in comment:
         found.append((number, DASH_MESSAGE))
     return found
+
+
+def python_declared_name(node):
+    """The name a node makes up, as a variable, a parameter or a function. None for any other node."""
+    if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+        return node.id
+    if isinstance(node, ast.arg):
+        return node.arg
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return node.name
+    return None
 
 
 def python_findings(source, allowed):
@@ -270,6 +325,8 @@ def python_findings(source, allowed):
             found.append((node.lineno, f"{length_of(node.name)} error name `{node.name}`: call it `error`"))
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and refused(node.name, allowed):
             found.append((node.lineno, f"{length_of(node.name)} function name `{node.name}`"))
+        if name := python_declared_name(node):
+            found += [(node.lineno, message) for message in ruled_out_findings([name], allowed)]
     try:
         for token in tokenize.generate_tokens(io.StringIO(source).readline):
             if token.type == tokenize.COMMENT:
@@ -434,6 +491,39 @@ def javascript_line_findings(line, allowed):
     return found
 
 
+def javascript_declared_names(line):
+    """The names a line of JavaScript makes up: variables, functions and parameters that aren't destructured."""
+    names = []
+    for match in _JS_DECLARATION.finditer(line):
+        names += parameter_names(match.group(1)) + pattern_names(match.group(1))
+    names += [match.group(1) for match in _JS_FUNCTION_NAME.finditer(line)]
+    for match in _JS_FUNCTION.finditer(line):
+        names += parameter_names(match.group(1))
+    for match in _JS_ARROW_PARAMS.finditer(line):
+        names += parameter_names(match.group(2) if match.group(1) is None else match.group(1))
+    return names
+
+
+def kotlin_declared_names(line):
+    """The names a line of Kotlin makes up: values, functions and parameters."""
+    names = [match.group(1) for match in _KOTLIN_DECLARATION.finditer(line)]
+    names += [match.group(1) for match in _KOTLIN_FUN_NAME.finditer(line)]
+    for match in _KOTLIN_FUN.finditer(line):
+        names += parameter_names(match.group(1))
+    return names
+
+
+def long_html_findings(source):
+    """Lines past HTML_LINE_MAX with a tag inside a string or template, which Prettier can't wrap."""
+    code, _ = mask(source)
+    found = []
+    for number, (written, code_line) in enumerate(zip(source.split("\n"), code, strict=True), 1):
+        is_in_string = _HTML_TAG.search(written) and not _HTML_TAG.search(code_line)
+        if len(written) > HTML_LINE_MAX and is_in_string:
+            found.append((number, HTML_LINE_MESSAGE.format(len(written))))
+    return found
+
+
 def kotlin_line_findings(line, allowed):
     found = []
     for match in _KOTLIN_FOR.finditer(line):
@@ -467,9 +557,11 @@ def kotlin_line_findings(line, allowed):
 def braced_findings(source, allowed, kotlin):
     code, comments = mask(source, kotlin=kotlin)
     line_findings = kotlin_line_findings if kotlin else javascript_line_findings
+    declared_names = kotlin_declared_names if kotlin else javascript_declared_names
     found = []
     for number, line in enumerate(code, 1):
         found += [(number, message) for message in line_findings(line, allowed)]
+        found += [(number, message) for message in ruled_out_findings(declared_names(line), allowed)]
         found += comment_findings(number, comments[number - 1])
     return found
 
@@ -515,7 +607,46 @@ def findings_for(path, source, allowed):
         return html_findings(source, allowed)
     if path.endswith(CSS):
         return block_comment_findings(source, _CSS_COMMENT)
-    return braced_findings(source, allowed, kotlin=path.endswith(KOTLIN))
+    found = braced_findings(source, allowed, kotlin=path.endswith(KOTLIN))
+    if path.endswith(JAVASCRIPT) and not is_test(path):
+        found += long_html_findings(source)
+    return found
+
+
+def comment_only_lines(path, source):
+    """The numbers of the lines that hold a comment and no code, in the languages with a name check."""
+    if path.endswith(PYTHON):
+        tokens = tokenize.generate_tokens(io.StringIO(source).readline)
+        comments = (token for token in tokens if token.type == tokenize.COMMENT)
+        return [token.start[0] for token in comments if token.line.lstrip().startswith("#")]
+    if not path.endswith(JAVASCRIPT + KOTLIN):
+        return []
+    code, comments = mask(source, kotlin=path.endswith(KOTLIN))
+    lines = enumerate(zip(code, comments, strict=True), 1)
+    return [number for number, (code_line, comment) in lines if comment.strip() and not code_line.strip()]
+
+
+def runs_of(numbers):
+    """Each stretch of numbers that follow one another, as (first, last)."""
+    runs = []
+    for number in numbers:
+        if runs and runs[-1][1] == number - 1:
+            runs[-1] = (runs[-1][0], number)
+        else:
+            runs.append((number, number))
+    return runs
+
+
+def comment_notes(changed):
+    """A note for each comment the branch touched that runs past COMMENT_LINES_MAX lines."""
+    notes = []
+    for path, lines in sorted(changed.items()):
+        source = Path(path).read_text(encoding="utf-8")
+        for first, last in runs_of(comment_only_lines(path, source)):
+            length = last - first + 1
+            if length > COMMENT_LINES_MAX and lines & set(range(first, last + 1)):
+                notes.append(f"{path}:{first}: {COMMENT_NOTE.format(length)}")
+    return notes
 
 
 def check(changed, allowed, refuse_dashes=False):
@@ -543,8 +674,10 @@ def main(argv):
         os.chdir(top)
         settings = repo_settings()
         base = args.base or default_base()
-        report = check(changed_lines(base, files, settings.excludes), settings.allowed, settings.refuse_dashes)
+        changed = changed_lines(base, files, settings.excludes)
+        report = check(changed, settings.allowed, settings.refuse_dashes)
         report += shell_findings(changed_scripts(base, files, settings.excludes))
+        notes = comment_notes(changed)
     except CannotLook as error:
         print(f"style check could not look: {error}", file=sys.stderr)
         return 2
@@ -552,16 +685,23 @@ def main(argv):
         # Exit 1 means findings, so anything unforeseen (a broken lock.json, a file too deep for ast) is a 2.
         print(f"style check could not look: {error!r}", file=sys.stderr)
         return 2
+    if notes:
+        print("\n".join(notes), file=sys.stderr)
+        print(
+            "\nThese are notes from general.md (Comments). They don't fail a run over the whole branch.\n",
+            file=sys.stderr,
+        )
     if report:
         print("\n".join(report), file=sys.stderr)
         print(
-            "\nThe house rules refuse these on changed lines: general.md (rule 1 and Comments), writing.md"
-            " (Punctuation) and practice.md (Shell scripts), all in .house/style/."
+            "\nThe house rules refuse these on changed lines: general.md (rule 1, Names and Comments),"
+            " javascript.md (HTML in code), writing.md (Punctuation) and practice.md (Shell scripts),"
+            " all in .house/style/."
             " A name the repo allows on purpose goes in the house-style repo's list, with the reason.",
             file=sys.stderr,
         )
         return 1
-    return 0
+    return 1 if notes and files else 0
 
 
 if __name__ == "__main__":
