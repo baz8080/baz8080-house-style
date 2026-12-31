@@ -99,11 +99,13 @@ DOC_NOTE = "doc comment of {} lines: say what it is for in a few lines, and put 
 _DOC_MARKS = re.compile(r"^\s*(?:/\*\*|\*(?!/))|\*/\s*$")
 # Starts the part about what a function takes, returns or raises: `@param`, `:param` or `Args:`.
 _ARGUMENT_TAG = re.compile(
-    r"@(?:param|property|returns?|throws)\b|:(?:param|returns?|raises)\b|(?:Args|Returns|Raises):$"
+    r"@(?:param|arg|argument|property|receiver|returns?|yields?|throws|exception)\b"
+    r"|:(?:param|type|returns?|rtype|raises)\b"
+    r"|(?:Args|Arguments|Returns|Yields|Raises):$"
 )
 EM_DASH = "\u2014"
 # A dash has a word before it, so `# -- Rows` isn't one. It has no flag after it, so `npm test -- --watch` isn't one.
-_TWO_HYPHENS = re.compile(r"[^\s*/#-]\S*\s+--(?=\s+[^\s-]|\s*$)")
+_TWO_HYPHENS = re.compile(r"[\s*/#<!-]*[^\s*/#<!-].*\s--(?=\s+[^\s-]|\s*$)")
 _BACKTICKED = re.compile(r"`[^`]*`")
 TWO_HYPHENS_NOTE = "two hyphens used as a dash: use a spaced hyphen, or backticks if it's a command"
 DASH_MESSAGE = "em dash: the house dash is a spaced hyphen"
@@ -817,7 +819,7 @@ def two_hyphen_lines(path, source):
     return [
         Note(number, number, TWO_HYPHENS_NOTE)
         for number, comment in numbered_comments(path, source)
-        if _TWO_HYPHENS.search(_BACKTICKED.sub("``", comment))
+        if _TWO_HYPHENS.match(_BACKTICKED.sub("``", comment))
     ]
 
 

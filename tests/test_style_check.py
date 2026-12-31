@@ -472,7 +472,7 @@ class ChangedLinesTest(unittest.TestCase):
 
     def test_lines_about_arguments_do_not_count_but_text_after_them_does(self):
         text = ["line"] * 8
-        for arguments in (["@param name", "  more"], [":param name: it"], ["Args:", "    name: it"]):
+        for arguments in (["@param name", "  more"], ["@receiver it"], [":rtype: str"], ["Yields:", "    name: it"]):
             self.assertEqual(style_check.count_text_lines([*text, *arguments * 5]), 8, arguments)
             self.assertEqual(style_check.count_text_lines([*arguments, "", *text]), 8, arguments)
         self.assertEqual(style_check.count_text_lines(["@param name", "@example", *text]), 9)
@@ -495,7 +495,7 @@ class ChangedLinesTest(unittest.TestCase):
             'command = "git diff -- old.py"\n# Run `git diff -- old.py` first.\n'
             "# npm test -- --watch\n# ---- rows ----\n# -- Rows\n"
         )
-        (self.repo / "page.html").write_text("<p>One -- two</p>\n<!-- fine -->\n")
+        (self.repo / "page.html").write_text("<p>One -- two</p>\n<!-- fine -->\n<!-- -- Rows -->\n")
         result = self.run_check("new.py", "page.html")
         self.assertEqual((result.returncode, result.stderr), (0, ""))
 
