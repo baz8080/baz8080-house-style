@@ -93,7 +93,8 @@ rule; the differences listed here already have their reason.
   each part first, then put one element on a line. A condition that's longer than a line doesn't go
   inside a template. Give it a name above.
 - Past three arguments, pass one object with named keys. Never pass a bare `true` or `false` beside
-  other arguments: `fillField(fields, name, value, true)` doesn't say what it turns on.
+  other arguments: `fillField(fields, name, value, true)` doesn't say what it turns on
+  (general 2 and 9).
 
 ## TypeScript
 

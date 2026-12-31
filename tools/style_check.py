@@ -329,6 +329,12 @@ def python_declared(node):
     return None, None
 
 
+def python_comments(source):
+    """The comment tokens of a Python file."""
+    tokens = tokenize.generate_tokens(io.StringIO(source).readline)
+    return [token for token in tokens if token.type == tokenize.COMMENT]
+
+
 def python_findings(source, allowed):
     """[(line, message)] over the whole file; the caller keeps the changed lines."""
     try:
@@ -357,9 +363,8 @@ def python_findings(source, allowed):
         if problem := naming_problem(name, allowed):
             found.append((node.lineno, problem))
     try:
-        for token in tokenize.generate_tokens(io.StringIO(source).readline):
-            if token.type == tokenize.COMMENT:
-                found += comment_findings(token.start[0], token.string)
+        for token in python_comments(source):
+            found += comment_findings(token.start[0], token.string)
     except tokenize.TokenError as error:
         raise CannotLook(f"could not read the comments: {error}") from error
     return found
@@ -675,18 +680,23 @@ def block_comment_lines(source, pattern):
     return numbered
 
 
-def block_comment_findings(source, pattern):
-    """What is wrong in the comments that pattern matches, by line."""
+def page_comment_lines(source):
+    """Each line of comment in a page's HTML and CSS, as (line number, text). Its scripts are read as JavaScript."""
+    in_styles = block_comment_lines(only_inside(_STYLE, source), _CSS_COMMENT)
+    return block_comment_lines(source, _HTML_COMMENT) + in_styles
+
+
+def page_comment_findings(numbered_lines):
+    """What is wrong in the lines of HTML and CSS comments, by line."""
     found = []
-    for number, line in block_comment_lines(source, pattern):
+    for number, line in numbered_lines:
         found += comment_findings(number, line, issue=_ISSUE_IN_PAGE)
     return found
 
 
 def html_findings(source, allowed):
     found = braced_findings(only_inside(_SCRIPT, source), allowed, kotlin=False)
-    found += block_comment_findings(source, _HTML_COMMENT)
-    return found + block_comment_findings(only_inside(_STYLE, source), _CSS_COMMENT)
+    return found + page_comment_findings(page_comment_lines(source))
 
 
 def dash_findings(source):
@@ -702,7 +712,7 @@ def findings_for(path, source, allowed):
     if path.endswith(HTML):
         return html_findings(source, allowed)
     if path.endswith(CSS):
-        return block_comment_findings(source, _CSS_COMMENT)
+        return page_comment_findings(block_comment_lines(source, _CSS_COMMENT))
     found = braced_findings(source, allowed, kotlin=path.endswith(KOTLIN))
     # A test may hold a page as served, or the HTML it expects, on one long line.
     if path.endswith(JAVASCRIPT) and not is_test(path):
@@ -713,9 +723,7 @@ def findings_for(path, source, allowed):
 def comment_only_lines(path, source):
     """The numbers of the lines of a Python, JavaScript or Kotlin file that hold a comment and no code."""
     if path.endswith(PYTHON):
-        tokens = tokenize.generate_tokens(io.StringIO(source).readline)
-        comments = (token for token in tokens if token.type == tokenize.COMMENT)
-        return [token.start[0] for token in comments if token.line.lstrip().startswith("#")]
+        return [token.start[0] for token in python_comments(source) if token.line.lstrip().startswith("#")]
     code_lines, comment_lines = mask(source, kotlin=path.endswith(KOTLIN))
     numbered = enumerate(comment_lines, 1)
     return [number for number, comment in numbered if comment.strip() and not code_lines[number - 1].strip()]
@@ -724,29 +732,32 @@ def comment_only_lines(path, source):
 def numbered_comments(path, source):
     """Each line of comment in a file, as (line number, text)."""
     if path.endswith(PYTHON):
-        tokens = tokenize.generate_tokens(io.StringIO(source).readline)
-        return [(token.start[0], token.string) for token in tokens if token.type == tokenize.COMMENT]
+        return [(token.start[0], token.string) for token in python_comments(source)]
     if path.endswith(CSS):
         return block_comment_lines(source, _CSS_COMMENT)
     if path.endswith(HTML):
         _, script_comments = mask(only_inside(_SCRIPT, source))
-        page_comments = block_comment_lines(source, _HTML_COMMENT)
-        style_comments = block_comment_lines(only_inside(_STYLE, source), _CSS_COMMENT)
-        return [*enumerate(script_comments, 1), *page_comments, *style_comments]
+        return [*enumerate(script_comments, 1), *page_comment_lines(source)]
     _, comments = mask(source, kotlin=path.endswith(KOTLIN))
     return list(enumerate(comments, 1))
 
 
-def runs_of(numbers):
-    """Each stretch of numbers that follow one another, as (first, last)."""
-    runs = []
+def is_doc_block(line):
+    return line.lstrip().startswith("/**")
+
+
+def comment_blocks(numbers, source_lines):
+    """Comment lines that touch, as (first, last). A `/**` block is always one of its own."""
+    blocks = []
     for number in numbers:
-        first, last = runs[-1] if runs else (None, None)
-        if last == number - 1:
-            runs[-1] = (first, number)
+        first, last = blocks[-1] if blocks else (None, None)
+        touches = last == number - 1
+        after_doc_block = touches and is_doc_block(source_lines[first - 1]) and "*/" in source_lines[last - 1]
+        if touches and not after_doc_block and not is_doc_block(source_lines[number - 1]):
+            blocks[-1] = (first, number)
         else:
-            runs.append((number, number))
-    return runs
+            blocks.append((number, number))
+    return blocks
 
 
 class Note(NamedTuple):
@@ -771,14 +782,14 @@ def count_text_lines(lines):
 
 
 def long_comments(path, source):
-    """A note for each run of comment lines that is too long. Its first line says whether it is a doc comment."""
+    """A note for each comment that is too long. One that opens a file can be any length."""
     source_lines = source.split("\n")
     found = []
-    for first_line, last_line in runs_of(comment_only_lines(path, source)):
+    for first_line, last_line in comment_blocks(comment_only_lines(path, source), source_lines):
         if first_line <= HEADER_STARTS_BY:
             continue
         lines = source_lines[first_line - 1 : last_line]
-        if lines[0].lstrip().startswith("/**"):
+        if is_doc_block(lines[0]):
             length = count_text_lines(_DOC_MARKS.sub("", line) for line in lines)
             limit, message = DOC_LINES_MAX, DOC_NOTE
         else:
@@ -868,7 +879,8 @@ def main(argv):
         print("\n".join(notes), file=sys.stderr)
         print(
             "\nThese are notes, from general.md (Comments) and writing.md (Punctuation)."
-            " They don't fail a run over the whole branch.\n",
+            " They don't fail a run over the whole branch."
+            " In a PR that only moves code, leave them for the follow-up.\n",
             file=sys.stderr,
         )
     if report:

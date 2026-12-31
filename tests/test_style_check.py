@@ -463,6 +463,13 @@ class ChangedLinesTest(unittest.TestCase):
         result = self.run_check("send.js", "tool.py")
         self.assertEqual((result.returncode, result.stderr), (0, ""))
 
+    def test_a_doc_block_is_measured_apart_from_the_comments_that_touch_it(self):
+        doc_block = "/**\n" + " * line\n" * 5 + " */\n"
+        for touching in ("// eslint-disable-next-line\n" + doc_block, doc_block * 2, doc_block + "// one\n"):
+            self.assertEqual(style_check.long_comments("send.js", "const count = 0;\n" + touching), [], touching)
+        plain = "const count = 0;\n" + doc_block + "// line\n" * 4
+        self.assertEqual([note.first_line for note in style_check.long_comments("send.js", plain)], [9])
+
     def test_lines_about_arguments_do_not_count_but_text_after_them_does(self):
         text = ["line"] * 8
         for arguments in (["@param name", "  more"], [":param name: it"], ["Args:", "    name: it"]):

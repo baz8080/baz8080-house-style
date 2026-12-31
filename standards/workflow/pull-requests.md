@@ -28,7 +28,8 @@ but does not change these.
 ## Before marking ready: review, simplify, guide
 
 Run the `finish-pr` skill, which does these in order. Each step has its own skill, and each can
-also be run on its own.
+also be run on its own. In a move PR, anything they find in the moved code goes in the follow-up
+issue or PR (`general.md`, Changing existing code).
 
 1. **`/review-effort`**: pick the review level from the size and risk of the diff and run the
    review rounds (at most two). Review the branch's own commits by range
@@ -40,8 +41,7 @@ also be run on its own.
    description, the diff or the thread. It reads as a senior engineer new to the code, and lists
    each place it had to stop and work something out: a name, a condition, an input it had to go and
    find, a comment it had to read to follow the code. Fix those, or say why not in the Review
-   summary. In a move PR, list any in the moved code in the follow-up issue or PR instead
-   (`general.md`, Changing existing code).
+   summary.
 4. **Words** in every review round. List every new or changed line people read: page and admin
    text, hints, messages, emails, docs and code comments. Give them to a fresh
    agent with only `.house/style/writing.md`, not the code or the diff. It reads each line aloud
