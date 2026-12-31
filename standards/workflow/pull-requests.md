@@ -40,8 +40,8 @@ also be run on its own.
    description, the diff or the thread. It reads as a senior engineer new to the code, and lists
    each place it had to stop and work something out: a name, a condition, an input it had to go and
    find, a comment it had to read to follow the code. Fix those, or say why not in the Review
-   summary. In a move PR, they go in the issue or PR that fixes what it moved (`general.md`,
-   Changing existing code).
+   summary. In a move PR, list any in the moved code in the follow-up issue or PR instead
+   (`general.md`, Changing existing code).
 4. **Words** in every review round. List every new or changed line people read: page and admin
    text, hints, messages, emails, docs and code comments. Give them to a fresh
    agent with only `.house/style/writing.md`, not the code or the diff. It reads each line aloud

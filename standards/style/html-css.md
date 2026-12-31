@@ -10,10 +10,9 @@ Thymeleaf, Python string templates) and CSS.
   a value needs a comment giving the reason.
 - Semantic elements first: `button` for actions, `a` for navigation, headings in order, a `label`
   for every input, `alt` text on every image that carries meaning (`alt=""` for decoration).
-- A page's script moves to its own source file once it is longer than a screen, so the formatter,
-  the style check and the tests can reach it. The build may still put it back into the page, as
-  uisce's does with `zonefind.js`. An old page's long script moves in a PR of its own, not as part of
-  another change.
+- Once a page's script is longer than a screen, move it to its own source file, so the formatter,
+  the style check and the tests can reach it. The build can still put it back into the page, as uisce
+  does with `zonefind.js`. If the page already has a long script, move it in its own PR.
 - A change to a page is looked at rendered, at phone and desktop widths, before the PR says it
   works. If it was not looked at, say so in the PR's Where to look.
 

@@ -7,8 +7,8 @@
 Reads Python, JavaScript, TypeScript, Kotlin, a page's inline scripts, and the comments in HTML and
 CSS. Only lines the branch adds or changes are judged, so existing code never fails it, and an
 untracked file counts whole. A shell script the branch changes is run through shellcheck whole
-(practice.md, Shell scripts). A long comment or docstring, and two hyphens used as a dash in a
-comment, are notes. A note is printed. It counts as a finding only when the check is run on named
+(practice.md, Shell scripts). A long comment or docstring, or two hyphens used as a dash in a
+comment, gets a note. A note is printed. It counts as a finding only when the check is run on named
 files, which is how the edit hook runs it.
 Exits 0 clean, 1 with findings, 2 when it could not look. A repo's
 extra allowed names, excluded paths and dash rule come from .house/lock.json, written from the
@@ -92,20 +92,20 @@ COMMENT_LINES_MAX = 3
 # A file's opening comment starts on line 1, or on line 2 under a shebang.
 HEADER_STARTS_BY = 2
 COMMENT_NOTE = "comment of {} lines: give the reason in a line or two, and put the rest in the commit or the PR"
-# general.md, Comments: eight lines of text for a docstring, KDoc or JSDoc block.
+# general.md, Comments: eight lines of text for a doc comment (a docstring, KDoc or JSDoc block).
 DOC_LINES_MAX = 8
 DOC_NOTE = "doc comment of {} lines: say what it is for in a few lines, and put the rest in the commit or the PR"
-# The `/**`, `*` and `*/` around each line of a KDoc or JSDoc block.
+# The comment marks on a KDoc or JSDoc line: `/**`, `*` and `*/`.
 _DOC_MARKS = re.compile(r"^\s*(?:/\*\*|\*(?!/))|\*/\s*$")
-# What a function takes, returns and raises, in JSDoc, KDoc and the two usual docstring styles.
+# Starts the part about what a function takes, returns or raises: `@param`, `:param` or `Args:`.
 _ARGUMENT_TAG = re.compile(
     r"@(?:param|property|returns?|throws)\b|:(?:param|returns?|raises)\b|(?:Args|Returns|Raises):$"
 )
 EM_DASH = "\u2014"
-# Words come before it, unlike a heading (`# -- Rows`), and no flag comes after it, unlike `npm test -- --watch`.
+# A dash has a word before it, so `# -- Rows` isn't one. It has no flag after it, so `npm test -- --watch` isn't one.
 _TWO_HYPHENS = re.compile(r"[^\s*/#-]\S*\s+--(?=\s+[^\s-]|\s*$)")
 _BACKTICKED = re.compile(r"`[^`]*`")
-TWO_HYPHENS_NOTE = "two hyphens used as a dash: the house dash is a spaced hyphen. Put a command in backticks"
+TWO_HYPHENS_NOTE = "two hyphens used as a dash: use a spaced hyphen, or backticks if it's a command"
 DASH_MESSAGE = "em dash: the house dash is a spaced hyphen"
 ISSUE_MESSAGE = "comment cites an issue or PR; that belongs in the commit message"
 PERSON_DATE_MESSAGE = "comment names a person and a date; that belongs in the commit message"
@@ -669,11 +669,9 @@ def only_inside(pattern, source):
 def block_comment_lines(source, pattern):
     """Each line of the comments that pattern matches, as (line number, text)."""
     numbered = []
-    line_number, position = 1, 0
     for match in pattern.finditer(source):
-        line_number += source.count("\n", position, match.start())
-        position = match.start()
-        numbered += enumerate(match.group(0).split("\n"), line_number)
+        first_line = source.count("\n", 0, match.start()) + 1
+        numbered += enumerate(match.group(0).split("\n"), first_line)
     return numbered
 
 
@@ -723,7 +721,7 @@ def comment_only_lines(path, source):
     return [number for number, comment in numbered if comment.strip() and not code_lines[number - 1].strip()]
 
 
-def comment_lines(path, source):
+def numbered_comments(path, source):
     """Each line of comment in a file, as (line number, text)."""
     if path.endswith(PYTHON):
         tokens = tokenize.generate_tokens(io.StringIO(source).readline)
@@ -751,11 +749,18 @@ def runs_of(numbers):
     return runs
 
 
+class Note(NamedTuple):
+    first_line: int
+    last_line: int
+    message: str
+
+
 def count_text_lines(lines):
-    """How many lines of a docstring or doc block hold text, leaving out what a function takes, returns and raises."""
+    """Count the lines of text in a doc comment, leaving out what the function takes, returns and raises."""
     count, in_arguments = 0, False
     for line in lines:
         text = line.strip()
+        # A blank line or another tag ends the part about arguments.
         if not text or text.startswith("@"):
             in_arguments = False
         if _ARGUMENT_TAG.match(text):
@@ -766,7 +771,7 @@ def count_text_lines(lines):
 
 
 def long_comments(path, source):
-    """(first line, last line, note) for each comment past its limit. A file's opening comment has none."""
+    """A note for each run of comment lines that is too long. Its first line says whether it is a doc comment."""
     source_lines = source.split("\n")
     found = []
     for first_line, last_line in runs_of(comment_only_lines(path, source)):
@@ -775,16 +780,16 @@ def long_comments(path, source):
         lines = source_lines[first_line - 1 : last_line]
         if lines[0].lstrip().startswith("/**"):
             length = count_text_lines(_DOC_MARKS.sub("", line) for line in lines)
-            limit, note = DOC_LINES_MAX, DOC_NOTE
+            limit, message = DOC_LINES_MAX, DOC_NOTE
         else:
-            length, limit, note = len(lines), COMMENT_LINES_MAX, COMMENT_NOTE
+            length, limit, message = len(lines), COMMENT_LINES_MAX, COMMENT_NOTE
         if length > limit:
-            found.append((first_line, last_line, note.format(length)))
+            found.append(Note(first_line, last_line, message.format(length)))
     return found
 
 
 def long_docstrings(source):
-    """(first line, last line, note) for each function or class docstring past DOC_LINES_MAX lines."""
+    """A note for each long docstring on a function or class. One that opens a file can be any length."""
     found = []
     for node in ast.walk(ast.parse(source)):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
@@ -792,16 +797,15 @@ def long_docstrings(source):
         length = count_text_lines((ast.get_docstring(node) or "").split("\n"))
         if length > DOC_LINES_MAX:
             docstring = node.body[0]
-            found.append((docstring.lineno, docstring.end_lineno, DOC_NOTE.format(length)))
+            found.append(Note(docstring.lineno, docstring.end_lineno, DOC_NOTE.format(length)))
     return found
 
 
 def two_hyphen_lines(path, source):
-    """(line, line, note) for each comment line that uses two hyphens as a dash."""
-    numbered = comment_lines(path, source)
+    """A note for each comment line that uses two hyphens as a dash."""
     return [
-        (number, number, TWO_HYPHENS_NOTE)
-        for number, comment in numbered
+        Note(number, number, TWO_HYPHENS_NOTE)
+        for number, comment in numbered_comments(path, source)
         if _TWO_HYPHENS.search(_BACKTICKED.sub("``", comment))
     ]
 
@@ -818,9 +822,9 @@ def comment_notes(changed):
             found += long_comments(path, source)
         if path.endswith(PYTHON):
             found += long_docstrings(source)
-        for first_line, last_line, note in sorted(found):
-            if not changed_numbers.isdisjoint(range(first_line, last_line + 1)):
-                notes.append(f"{path}:{first_line}: {note}")
+        for note in sorted(found):
+            if not changed_numbers.isdisjoint(range(note.first_line, note.last_line + 1)):
+                notes.append(f"{path}:{note.first_line}: {note.message}")
     return notes
 
 
@@ -864,7 +868,7 @@ def main(argv):
         print("\n".join(notes), file=sys.stderr)
         print(
             "\nThese are notes, from general.md (Comments) and writing.md (Punctuation)."
-            " A run over the whole branch still passes with them.\n",
+            " They don't fail a run over the whole branch.\n",
             file=sys.stderr,
         )
     if report:
