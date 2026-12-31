@@ -133,7 +133,7 @@ def link_in_backticks_findings(where_to_look):
 
 def read_closely_text(body):
     """What is written under Read closely in Where to look, up to the next group or heading."""
-    after_its_name = body.partition(WHERE_TO_LOOK)[2].partition("**Read closely")[2]
+    after_its_name = where_to_look_text(body).partition("**Read closely")[2]
     return _NEXT_GROUP_OR_HEADING.split(after_its_name.lstrip(":*"), maxsplit=1)[0]
 
 
