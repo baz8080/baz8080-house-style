@@ -444,6 +444,46 @@ class ChangedLinesTest(unittest.TestCase):
         result = self.run_check("tool.py", "send.js")
         self.assertEqual((result.returncode, result.stderr), (0, ""))
 
+    def test_a_doc_block_or_docstring_past_eight_lines_is_noted(self):
+        prose = " * line\n" * 7
+        (self.repo / "Send.kt").write_text(f"val count = 0\n\n/**\n{prose} */\nfun send() = 1\n")
+        (self.repo / "send.js").write_text(f"const count = 0;\n\n/**\n{prose} */\nfunction send() {{}}\n")
+        (self.repo / "send.py").write_text('count = 0\n\n\ndef send():\n    """one\n' + "    line\n" * 7 + '    """\n')
+        result = self.run_check()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Send.kt:3: doc comment of 9 lines", result.stderr)
+        self.assertIn("send.js:3: doc comment of 9 lines", result.stderr)
+        self.assertIn("send.py:5: doc comment of 9 lines", result.stderr)
+        self.assertEqual(self.run_check("Send.kt").returncode, 1)
+
+    def test_eight_lines_a_module_docstring_and_argument_tags_are_not_noted(self):
+        prose, tags = " * line\n" * 6, " * @param {string} name\n" * 5
+        (self.repo / "short.js").write_text(f"const count = 0;\n\n/**\n{prose} */\nfunction send() {{}}\n")
+        (self.repo / "tags.js").write_text(f"const count = 0;\n\n/**\n{prose}{tags} */\nfunction send() {{}}\n")
+        (self.repo / "tool.py").write_text('"""one\n' + "line\n" * 20 + '"""\n')
+        result = self.run_check("short.js", "tags.js", "tool.py")
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+
+    def test_two_hyphens_used_as_a_dash_in_a_comment_are_noted(self):
+        (self.repo / "new.py").write_text("total = 1  # fine -- or not\n")
+        (self.repo / "New.kt").write_text("val total = 1\n/** Fine --\n * or not. */\nval count = 2\n")
+        (self.repo / "page.html").write_text("<p>Hi</p>\n<!-- fine -- or not -->\n<script>\n// so -- so\n</script>\n")
+        (self.repo / "page.css").write_text("/* fine -- or not */\n")
+        result = self.run_check()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for place in ("new.py:1", "New.kt:2", "page.html:2", "page.html:4", "page.css:1"):
+            self.assertIn(f"{place}: two hyphens", result.stderr)
+        self.assertEqual(self.run_check("new.py").returncode, 1)
+
+    def test_two_hyphens_in_code_a_command_or_a_ruler_are_not_noted(self):
+        (self.repo / "new.py").write_text(
+            'command = "git diff -- old.py"\n# Run `git diff -- old.py` first.\n'
+            "# npm test -- --watch\n# ---- rows ----\n"
+        )
+        (self.repo / "page.html").write_text("<p>One -- two</p>\n<!-- fine -->\n")
+        result = self.run_check("new.py", "page.html")
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+
     def test_a_long_comment_the_branch_did_not_touch_is_not_noted(self):
         (self.repo / "old.py").write_text("x0 = 1\n\n# one\n# two\n# three\n# four\nn = 2\n")
         self.git("commit", "-q", "-am", "a long comment")

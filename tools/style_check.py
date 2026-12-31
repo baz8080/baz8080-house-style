@@ -7,8 +7,9 @@
 Reads Python, JavaScript, TypeScript, Kotlin, a page's inline scripts, and the comments in HTML and
 CSS. Only lines the branch adds or changes are judged, so existing code never fails it, and an
 untracked file counts whole. A shell script the branch changes is run through shellcheck whole
-(practice.md, Shell scripts). A comment longer than three lines is a note. A note is printed. It
-counts as a finding only when the check is run on named files, which is how the edit hook runs it.
+(practice.md, Shell scripts). A long comment or docstring, and two hyphens used as a dash in a
+comment, are notes. A note is printed. It counts as a finding only when the check is run on named
+files, which is how the edit hook runs it.
 Exits 0 clean, 1 with findings, 2 when it could not look. A repo's
 extra allowed names, excluded paths and dash rule come from .house/lock.json, written from the
 house-style repo's list of repos. Copied here from the house-style repo, which is where any change
@@ -91,7 +92,15 @@ COMMENT_LINES_MAX = 3
 # A file's opening comment starts on line 1, or on line 2 under a shebang.
 HEADER_STARTS_BY = 2
 COMMENT_NOTE = "comment of {} lines: give the reason in a line or two, and put the rest in the commit or the PR"
+# general.md, Comments: eight lines for a docstring, KDoc or JSDoc block, before its first `@param` or other tag.
+DOC_LINES_MAX = 8
+DOC_NOTE = "doc comment of {} lines: say what it is for in a few lines, and put the rest in the commit or the PR"
+_DOC_TAG = re.compile(r"\s*(?:/\*)?\*+\s*@\w")
 EM_DASH = "\u2014"
+# Not the `--` of `npm test -- --watch`, which is followed by another flag.
+_TWO_HYPHENS = re.compile(r"(?<=\s)--(?=\s+[^\s-]|\s*$)")
+_BACKTICKED = re.compile(r"`[^`]*`")
+TWO_HYPHENS_NOTE = "two hyphens used as a dash: the house dash is a spaced hyphen. Put a command in backticks"
 DASH_MESSAGE = "em dash: the house dash is a spaced hyphen"
 ISSUE_MESSAGE = "comment cites an issue or PR; that belongs in the commit message"
 PERSON_DATE_MESSAGE = "comment names a person and a date; that belongs in the commit message"
@@ -652,15 +661,22 @@ def only_inside(pattern, source):
     return "".join(parts) + "\n" * source.count("\n", position)
 
 
-def block_comment_findings(source, pattern):
-    """What is wrong in the comments that pattern matches, by line."""
-    found = []
+def block_comment_lines(source, pattern):
+    """Each line of the comments that pattern matches, as (line number, text)."""
+    numbered = []
     line_number, position = 1, 0
     for match in pattern.finditer(source):
         line_number += source.count("\n", position, match.start())
         position = match.start()
-        for offset, line in enumerate(match.group(0).split("\n")):
-            found += comment_findings(line_number + offset, line, issue=_ISSUE_IN_PAGE)
+        numbered += enumerate(match.group(0).split("\n"), line_number)
+    return numbered
+
+
+def block_comment_findings(source, pattern):
+    """What is wrong in the comments that pattern matches, by line."""
+    found = []
+    for number, line in block_comment_lines(source, pattern):
+        found += comment_findings(number, line, issue=_ISSUE_IN_PAGE)
     return found
 
 
@@ -702,6 +718,22 @@ def comment_only_lines(path, source):
     return [number for number, comment in numbered if comment.strip() and not code_lines[number - 1].strip()]
 
 
+def comment_lines(path, source):
+    """Each line of comment in a file, as (line number, text)."""
+    if path.endswith(PYTHON):
+        tokens = tokenize.generate_tokens(io.StringIO(source).readline)
+        return [(token.start[0], token.string) for token in tokens if token.type == tokenize.COMMENT]
+    if path.endswith(CSS):
+        return block_comment_lines(source, _CSS_COMMENT)
+    if path.endswith(HTML):
+        _, script_comments = mask(only_inside(_SCRIPT, source))
+        page_comments = block_comment_lines(source, _HTML_COMMENT)
+        style_comments = block_comment_lines(only_inside(_STYLE, source), _CSS_COMMENT)
+        return [*enumerate(script_comments, 1), *page_comments, *style_comments]
+    _, comments = mask(source, kotlin=path.endswith(KOTLIN))
+    return list(enumerate(comments, 1))
+
+
 def runs_of(numbers):
     """Each stretch of numbers that follow one another, as (first, last)."""
     runs = []
@@ -714,25 +746,64 @@ def runs_of(numbers):
     return runs
 
 
-def is_documentation(first_line, source_lines):
-    """A file's opening comment, or a `/**` block: they say what a thing is for, as a docstring does."""
-    return first_line <= HEADER_STARTS_BY or source_lines[first_line - 1].lstrip().startswith("/**")
+def long_comments(path, source):
+    """(first line, last line, note) for each comment past its limit. A file's opening comment has none."""
+    source_lines = source.split("\n")
+    found = []
+    for first_line, last_line in runs_of(comment_only_lines(path, source)):
+        if first_line <= HEADER_STARTS_BY:
+            continue
+        lines = source_lines[first_line - 1 : last_line]
+        if lines[0].lstrip().startswith("/**"):
+            length = next((index for index, line in enumerate(lines) if _DOC_TAG.match(line)), len(lines))
+            limit, note = DOC_LINES_MAX, DOC_NOTE
+        else:
+            length, limit, note = len(lines), COMMENT_LINES_MAX, COMMENT_NOTE
+        if length > limit:
+            found.append((first_line, last_line, note.format(length)))
+    return found
+
+
+def long_docstrings(source):
+    """(first line, last line, note) for each function or class docstring past DOC_LINES_MAX lines."""
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        if ast.get_docstring(node, clean=False) is None:
+            continue
+        docstring = node.body[0]
+        length = docstring.end_lineno - docstring.lineno + 1
+        if length > DOC_LINES_MAX:
+            found.append((docstring.lineno, docstring.end_lineno, DOC_NOTE.format(length)))
+    return found
+
+
+def two_hyphen_lines(path, source):
+    """(line, line, note) for each comment line that uses two hyphens as a dash."""
+    numbered = comment_lines(path, source)
+    return [
+        (number, number, TWO_HYPHENS_NOTE)
+        for number, comment in numbered
+        if _TWO_HYPHENS.search(_BACKTICKED.sub("``", comment))
+    ]
 
 
 def comment_notes(changed):
-    """A note for each comment the branch touched that runs past COMMENT_LINES_MAX lines."""
+    """A note for each long comment or docstring, and each two-hyphen dash, on lines the branch touched."""
     notes = []
     for path, changed_numbers in sorted(changed.items()):
-        if not path.endswith(PYTHON + JAVASCRIPT + KOTLIN):
+        if not path.endswith(SUFFIXES):
             continue
         source = Path(path).read_text(encoding="utf-8")
-        source_lines = source.split("\n")
-        for first_line, last_line in runs_of(comment_only_lines(path, source)):
-            length = last_line - first_line + 1
-            if length <= COMMENT_LINES_MAX or is_documentation(first_line, source_lines):
-                continue
+        found = two_hyphen_lines(path, source)
+        if path.endswith(PYTHON + JAVASCRIPT + KOTLIN):
+            found += long_comments(path, source)
+        if path.endswith(PYTHON):
+            found += long_docstrings(source)
+        for first_line, last_line, note in sorted(found):
             if not changed_numbers.isdisjoint(range(first_line, last_line + 1)):
-                notes.append(f"{path}:{first_line}: {COMMENT_NOTE.format(length)}")
+                notes.append(f"{path}:{first_line}: {note}")
     return notes
 
 
@@ -775,7 +846,8 @@ def main(argv):
     if notes:
         print("\n".join(notes), file=sys.stderr)
         print(
-            "\nThese are notes, from Comments in general.md. A run over the whole branch still passes with them.\n",
+            "\nThese are notes, from general.md (Comments) and writing.md (Punctuation)."
+            " A run over the whole branch still passes with them.\n",
             file=sys.stderr,
         )
     if report:
