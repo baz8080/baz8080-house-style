@@ -56,8 +56,8 @@ ONE_LINE_LINK_MESSAGE = (
     "If that line is all there is to read, put the line number in the link's text, like [{file_name}:{line}]"
 )
 LINK_IN_BACKTICKS_MESSAGE = (
-    "Where to look has a link that doesn't work, because its address is in backticks: {address}. Take the "
-    "backticks out, and use the first 7 characters of the commit: addresses near 150 characters have come out this way"
+    "A link in Where to look is broken: its address is in backticks. {address} Take the backticks out, and "
+    "shorten the commit to 7 characters. Very long addresses can pick up backticks when the description is saved."
 )
 
 
@@ -121,6 +121,11 @@ def is_automated_pr(body, author):
     return AUTOMATED_MARKER in body or author in DEPENDENCY_BOTS
 
 
+def where_to_look_text(body):
+    """What is written under Where to look, up to the next heading of its level."""
+    return body.partition(WHERE_TO_LOOK)[2].partition("\n## ")[0]
+
+
 def link_in_backticks_findings(where_to_look):
     links = _LINK_IN_BACKTICKS.finditer(where_to_look)
     return [LINK_IN_BACKTICKS_MESSAGE.format(address=link["address"]) for link in links]
@@ -170,7 +175,7 @@ def pr_body_findings(body):
     read_closely = read_closely_text(body)
     return (
         missing_sections
-        + link_in_backticks_findings(body.partition(WHERE_TO_LOOK)[2])
+        + link_in_backticks_findings(where_to_look_text(body))
         + unlinked_line_findings(read_closely)
         + one_line_link_findings(read_closely)
     )

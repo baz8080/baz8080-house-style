@@ -503,7 +503,7 @@ class VerifyTest(unittest.TestCase):
     def test_a_where_to_look_link_in_backticks_fails(self):
         address = "https://github.com/acme/demo/blob/0a1b2c3/site.py#L10-L20"
         broken = [
-            f"[site.py:10-20](`` {address}) `` `is_late`",
+            f"[site.py:10-20](`` {address}) ``",
             f"[site.py:10-20](````` {address} `````)",
             f"[site.py:10-20](`{address}`)",
         ]
@@ -513,7 +513,13 @@ class VerifyTest(unittest.TestCase):
                     body = GOOD_PR_BODY.replace(f"**{group}**", f"**{group}**\n- {link}: why.\n")
                     result = run_verify(self.target, "--pr-body", env={"PR_BODY": body})
                     self.assertEqual(result.returncode, 1, result.stdout)
-                    self.assertIn(f"its address is in backticks: {address}.", result.stdout)
+                    self.assertIn(f"its address is in backticks. {address} ", result.stdout)
+
+    def test_a_link_in_backticks_outside_where_to_look_passes(self):
+        broken_link = "[site.py](`https://github.com/acme/demo`)"
+        body = f"{broken_link}\n\n{GOOD_PR_BODY}\n## Notes\n{broken_link}\n"
+        result = run_verify(self.target, "--pr-body", env={"PR_BODY": body})
+        self.assertEqual(result.returncode, 0, result.stdout)
 
     def test_where_to_look_with_only_a_skip_line_passes(self):
         body = GOOD_PR_BODY.split("**Read closely**")[0] + "**Skip** site.py:10, a comment.\n"

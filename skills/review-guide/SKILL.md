@@ -56,8 +56,8 @@ When in doubt between two groups, pick the higher one and say why in the reason.
 - Link each Read closely entry to the lines at the PR's head commit: `https://github.com/OWNER/REPO/blob/SHORT_SHA/path#L120-L148`. SHORT_SHA is the first 7 characters of the head commit. Line numbers are the head file's, not the diff's.
 - Link the whole function or block, from its first line to its last. Barry opens the link to read the code, so it should show all of it. Link one line only when that line is all there is to read. Then put the line number in the link's text: `[verify.py:29](...#L29)`.
 - The house check reads these links. It refuses a file and line number with no link. It also refuses a link to one line when the link's text doesn't give the line number.
-- Keep every address under 140 characters, in Skim too. Addresses near 150 have come out wrapped in backticks and spaces, which breaks the link. The short commit is what keeps them under.
-- After updating the description, read it back from GitHub and check that no address has gained backticks or spaces. The house check refuses backticks.
+- Keep every address under 140 characters, including in Skim. The short commit does this for most files. In a cloud session, an address of 148 characters or more is saved with backticks and spaces around it, which breaks the link.
+- After updating the description, read it back from GitHub. Check there are no backticks or spaces around the addresses.
 - One sentence per entry, in plain words: what could go wrong, or what choice was made. Not a summary of the code.
 - Read closely: usually 2 to 6 entries; more than 8 means the PR is too big or the sorting too cautious. Skim and Skip can be one line of file names each.
 - Give the rough line counts per group so Barry sees how much he can let go.
