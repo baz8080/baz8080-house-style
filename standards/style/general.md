@@ -100,7 +100,7 @@ otherwise be refactored away.
 - One line where one will do. Reasoning that needs a paragraph goes in the commit message, the PR
   or the repo's notes, not above the line.
 - A docstring, KDoc or JSDoc block says what the thing is for, in eight lines at most. Lines that
-  describe arguments (`@param`) don't count.
+  describe what it takes, returns or raises (`@param`, `@returns`) don't count.
 - State a settled decision once, in the notes or the PR, not at each site that follows it.
 - Who, when, and PR or issue numbers go in the commit message, never the code.
 - A rule Barry chose on purpose stays as a plain sentence, "Owner's rule: ...", so nobody undoes it.
@@ -116,9 +116,9 @@ otherwise be refactored away.
   use of it.
 - One kind of change per PR: format only, move only, rename only, or behaviour. Never mix a move
   with an edit.
-- A move PR leaves the code it moves as it was, even a stale comment or a vague name. If it moved
-  any, open one issue or PR to fix them, and link it from the move PR. The style check refuses some
-  things even on moved lines, such as a one-letter name. Fix those first, in their own PR.
+- A move PR leaves the code it moves as it was, even a stale comment, a vague name or a
+  line the style check notes. If it moved any, open one issue or PR to fix them, and link it from the
+  move PR. What the style check refuses, such as a one-letter name, is fixed first, in its own PR.
 - A move or rename PR says how it was proved safe: an AST comparison before and after (with
   names blanked for a rename, per statement for a move), then the affected test suites, with any
   data checkout the repo's CLAUDE.md says they need.

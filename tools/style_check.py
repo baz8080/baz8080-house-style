@@ -92,13 +92,18 @@ COMMENT_LINES_MAX = 3
 # A file's opening comment starts on line 1, or on line 2 under a shebang.
 HEADER_STARTS_BY = 2
 COMMENT_NOTE = "comment of {} lines: give the reason in a line or two, and put the rest in the commit or the PR"
-# general.md, Comments: eight lines for a docstring, KDoc or JSDoc block, before its first `@param` or other tag.
+# general.md, Comments: eight lines of text for a docstring, KDoc or JSDoc block.
 DOC_LINES_MAX = 8
 DOC_NOTE = "doc comment of {} lines: say what it is for in a few lines, and put the rest in the commit or the PR"
-_DOC_TAG = re.compile(r"\s*(?:/\*)?\*+\s*@\w")
+# The `/**`, `*` and `*/` around each line of a KDoc or JSDoc block.
+_DOC_MARKS = re.compile(r"^\s*(?:/\*\*|\*(?!/))|\*/\s*$")
+# What a function takes, returns and raises, in JSDoc, KDoc and the two usual docstring styles.
+_ARGUMENT_TAG = re.compile(
+    r"@(?:param|property|returns?|throws)\b|:(?:param|returns?|raises)\b|(?:Args|Returns|Raises):$"
+)
 EM_DASH = "\u2014"
-# Not the `--` of `npm test -- --watch`, which is followed by another flag.
-_TWO_HYPHENS = re.compile(r"(?<=\s)--(?=\s+[^\s-]|\s*$)")
+# Words come before it, unlike a heading (`# -- Rows`), and no flag comes after it, unlike `npm test -- --watch`.
+_TWO_HYPHENS = re.compile(r"[^\s*/#-]\S*\s+--(?=\s+[^\s-]|\s*$)")
 _BACKTICKED = re.compile(r"`[^`]*`")
 TWO_HYPHENS_NOTE = "two hyphens used as a dash: the house dash is a spaced hyphen. Put a command in backticks"
 DASH_MESSAGE = "em dash: the house dash is a spaced hyphen"
@@ -746,6 +751,20 @@ def runs_of(numbers):
     return runs
 
 
+def count_text_lines(lines):
+    """How many lines of a docstring or doc block hold text, leaving out what a function takes, returns and raises."""
+    count, in_arguments = 0, False
+    for line in lines:
+        text = line.strip()
+        if not text or text.startswith("@"):
+            in_arguments = False
+        if _ARGUMENT_TAG.match(text):
+            in_arguments = True
+        if text and not in_arguments:
+            count += 1
+    return count
+
+
 def long_comments(path, source):
     """(first line, last line, note) for each comment past its limit. A file's opening comment has none."""
     source_lines = source.split("\n")
@@ -755,7 +774,7 @@ def long_comments(path, source):
             continue
         lines = source_lines[first_line - 1 : last_line]
         if lines[0].lstrip().startswith("/**"):
-            length = next((index for index, line in enumerate(lines) if _DOC_TAG.match(line)), len(lines))
+            length = count_text_lines(_DOC_MARKS.sub("", line) for line in lines)
             limit, note = DOC_LINES_MAX, DOC_NOTE
         else:
             length, limit, note = len(lines), COMMENT_LINES_MAX, COMMENT_NOTE
@@ -770,11 +789,9 @@ def long_docstrings(source):
     for node in ast.walk(ast.parse(source)):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             continue
-        if ast.get_docstring(node, clean=False) is None:
-            continue
-        docstring = node.body[0]
-        length = docstring.end_lineno - docstring.lineno + 1
+        length = count_text_lines((ast.get_docstring(node) or "").split("\n"))
         if length > DOC_LINES_MAX:
+            docstring = node.body[0]
             found.append((docstring.lineno, docstring.end_lineno, DOC_NOTE.format(length)))
     return found
 

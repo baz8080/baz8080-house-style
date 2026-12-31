@@ -445,10 +445,10 @@ class ChangedLinesTest(unittest.TestCase):
         self.assertEqual((result.returncode, result.stderr), (0, ""))
 
     def test_a_doc_block_or_docstring_past_eight_lines_is_noted(self):
-        prose = " * line\n" * 7
+        prose = " * line\n" * 9
         (self.repo / "Send.kt").write_text(f"val count = 0\n\n/**\n{prose} */\nfun send() = 1\n")
         (self.repo / "send.js").write_text(f"const count = 0;\n\n/**\n{prose} */\nfunction send() {{}}\n")
-        (self.repo / "send.py").write_text('count = 0\n\n\ndef send():\n    """one\n' + "    line\n" * 7 + '    """\n')
+        (self.repo / "send.py").write_text('count = 0\n\n\ndef send():\n    """one\n' + "    line\n" * 8 + '    """\n')
         result = self.run_check()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Send.kt:3: doc comment of 9 lines", result.stderr)
@@ -456,13 +456,21 @@ class ChangedLinesTest(unittest.TestCase):
         self.assertIn("send.py:5: doc comment of 9 lines", result.stderr)
         self.assertEqual(self.run_check("Send.kt").returncode, 1)
 
-    def test_eight_lines_a_module_docstring_and_argument_tags_are_not_noted(self):
-        prose, tags = " * line\n" * 6, " * @param {string} name\n" * 5
-        (self.repo / "short.js").write_text(f"const count = 0;\n\n/**\n{prose} */\nfunction send() {{}}\n")
-        (self.repo / "tags.js").write_text(f"const count = 0;\n\n/**\n{prose}{tags} */\nfunction send() {{}}\n")
+    def test_eight_lines_and_a_module_docstring_are_not_noted(self):
+        prose = " * line\n" * 8
+        (self.repo / "send.js").write_text(f"const count = 0;\n\n/**\n{prose} */\nfunction send() {{}}\n")
         (self.repo / "tool.py").write_text('"""one\n' + "line\n" * 20 + '"""\n')
-        result = self.run_check("short.js", "tags.js", "tool.py")
+        result = self.run_check("send.js", "tool.py")
         self.assertEqual((result.returncode, result.stderr), (0, ""))
+
+    def test_lines_about_arguments_do_not_count_but_text_after_them_does(self):
+        text = ["line"] * 8
+        for arguments in (["@param name", "  more"], [":param name: it"], ["Args:", "    name: it"]):
+            self.assertEqual(style_check.count_text_lines([*text, *arguments * 5]), 8, arguments)
+            self.assertEqual(style_check.count_text_lines([*arguments, "", *text]), 8, arguments)
+        self.assertEqual(style_check.count_text_lines(["@param name", "@example", *text]), 9)
+        unstarred = "const count = 0;\n/**\nline\n" + "  @param name\n" * 9 + "*/\n"
+        self.assertEqual(style_check.long_comments("send.js", unstarred), [])
 
     def test_two_hyphens_used_as_a_dash_in_a_comment_are_noted(self):
         (self.repo / "new.py").write_text("total = 1  # fine -- or not\n")
@@ -478,7 +486,7 @@ class ChangedLinesTest(unittest.TestCase):
     def test_two_hyphens_in_code_a_command_or_a_ruler_are_not_noted(self):
         (self.repo / "new.py").write_text(
             'command = "git diff -- old.py"\n# Run `git diff -- old.py` first.\n'
-            "# npm test -- --watch\n# ---- rows ----\n"
+            "# npm test -- --watch\n# ---- rows ----\n# -- Rows\n"
         )
         (self.repo / "page.html").write_text("<p>One -- two</p>\n<!-- fine -->\n")
         result = self.run_check("new.py", "page.html")
