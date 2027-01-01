@@ -7,6 +7,7 @@ TypeScript alike.
 
 These apply where the repo has a Node toolchain (`package.json`). Script inside a repo with no Node
 toolchain, such as a page's inline `<script>`, follows the rules below without the tooling.
+`html-css.md` says when a page's script gets its own file.
 
 - **Prettier** owns layout. The repo's `.prettierrc.json` is written by the house-style repo
   (print width and shared options); a repo that needs an extra option has it recorded, with the
@@ -92,7 +93,8 @@ rule; the differences listed here already have their reason.
   each part first, then put one element on a line. A condition that's longer than a line doesn't go
   inside a template. Give it a name above.
 - Past three arguments, pass one object with named keys. Never pass a bare `true` or `false` beside
-  other arguments: `fillField(fields, name, value, true)` doesn't say what it turns on.
+  other arguments: `fillField(fields, name, value, true)` doesn't say what it turns on
+  (general 2 and 9).
 
 ## TypeScript
 
