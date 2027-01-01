@@ -23,8 +23,8 @@ CLAUDE_SETTINGS = ".claude/settings.json"
 CI_WORKFLOWS = ("ci.yml", "tests.yml")
 # The top-level `permissions:` and the indented lines under it.
 _PERMISSIONS = re.compile(r"^permissions:.*(?:\n[ \t]+.*)*", re.MULTILINE)
-_COMMENT = re.compile(r"#.*")
-_GITHUB_RUNNER = re.compile(r"^\s+runs-on:\s*\[?\s*[\"']?ubuntu-", re.MULTILINE)
+# A job's `runs-on:` and the lines its value goes on to, which are indented further or start with a dash.
+_RUNS_ON = re.compile(r"^([ \t]+)runs-on:.*(?:\n\1(?:[ \t]|-).*)*", re.MULTILINE)
 RUFF_SETTINGS_OWNED_BY_HUB = ("line-length", "select", "extend-select", "ignore", "extend-ignore")
 WHERE_TO_LOOK = "## Where to look"
 PR_BODY_SECTIONS = {
@@ -123,6 +123,12 @@ def ruff_findings():
     return findings
 
 
+def without_comments(workflow):
+    """A workflow without its comments and blank lines, which can sit inside a block without ending it."""
+    lines = [line.partition("#")[0].rstrip() for line in workflow.splitlines()]
+    return "\n".join(line for line in lines if line)
+
+
 def ci_workflow_findings():
     """What the repo's own CI breaks of pull-requests.md, The repo's CI: its permissions and where it runs."""
     findings = []
@@ -130,13 +136,14 @@ def ci_workflow_findings():
         path = REPO / ".github" / "workflows" / name
         if not path.exists():
             continue
-        workflow = _COMMENT.sub("", path.read_text(encoding="utf-8"))
+        workflow = without_comments(path.read_text(encoding="utf-8"))
         permissions = _PERMISSIONS.search(workflow)
         if permissions is None:
             findings.append(f"{name}: no permissions at the top level: add `permissions: contents: read`")
         elif "write" in permissions.group(0):
             findings.append(f"{name}: the top-level permissions can write: give write access to the job that needs it")
-        if _GITHUB_RUNNER.search(workflow):
+        runners = [found.group(0) for found in _RUNS_ON.finditer(workflow)]
+        if any("ubuntu-" in runner and "vars.CI_RUNNER" not in runner for runner in runners):
             findings.append(
                 f"{name}: a job names GitHub's runner: use runs-on: ${{{{ vars.CI_RUNNER || 'ubuntu-latest' }}}}"
             )

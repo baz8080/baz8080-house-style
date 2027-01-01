@@ -403,13 +403,20 @@ class VerifyTest(unittest.TestCase):
         self.assertIn("no permissions at the top level", self.verify_ci("", runner).stdout)
         in_the_job = self.verify_ci("", f"{runner}\n    permissions:\n      contents: read")
         self.assertIn("no permissions at the top level", in_the_job.stdout)
-        can_write = "permissions:\n  contents: read\n  issues: write\n"
-        self.assertIn("permissions can write", self.verify_ci(can_write, runner).stdout)
+        for gap in ("", "\n", "# why\n"):
+            can_write = f"permissions:\n  contents: read\n{gap}  issues: write\n"
+            self.assertIn("permissions can write", self.verify_ci(can_write, runner).stdout, gap)
 
     def test_ci_that_names_githubs_runner_fails_under_either_file_name(self):
         read_only = "permissions:\n  contents: read\n"
         for name in ("ci.yml", "tests.yml"):
-            for runs_on in ("ubuntu-latest", '"ubuntu-24.04"', "[ubuntu-latest]"):
+            for runs_on in (
+                "ubuntu-latest",
+                '"ubuntu-24.04"',
+                "[ubuntu-latest]",
+                "\n    - ubuntu-latest",
+                ">-\n      ubuntu-latest",
+            ):
                 result = self.verify_ci(read_only, runs_on, name)
                 self.assertEqual(result.returncode, 1, runs_on)
                 self.assertIn(f"{name}: a job names GitHub's runner", result.stdout)
