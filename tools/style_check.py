@@ -109,7 +109,7 @@ _BACKTICKED = re.compile(r"`[^`]*`")
 TWO_HYPHENS_NOTE = "two hyphens used as a dash: use a spaced hyphen, or backticks if it's a command"
 DASH_MESSAGE = "em dash: the house dash is a spaced hyphen"
 EN_DASH_MESSAGE = "en dash: this repo uses a plain hyphen, in a range of numbers too"
-# git calls a file binary when there is a zero byte this near its start.
+# git calls a file binary if it finds a zero byte in this many bytes from the start.
 BINARY_SNIFF_BYTES = 8000
 ISSUE_MESSAGE = "comment cites an issue or PR; that belongs in the commit message"
 PERSON_DATE_MESSAGE = "comment names a person and a date; that belongs in the commit message"
@@ -172,10 +172,14 @@ class Settings(NamedTuple):
     own_check: str
 
     @property
-    def refused_dashes(self):
-        """The message for each dash this repo refuses anywhere on a changed line, by the dash."""
-        refused = {EM_DASH: DASH_MESSAGE} if self.refuse_dashes else {}
-        return refused | ({EN_DASH: EN_DASH_MESSAGE} if self.refuse_en_dashes else {})
+    def message_by_dash(self):
+        """What to say about each dash this repo refuses anywhere on a changed line. Empty when it refuses none."""
+        messages = {}
+        if self.refuse_dashes:
+            messages[EM_DASH] = DASH_MESSAGE
+        if self.refuse_en_dashes:
+            messages[EN_DASH] = EN_DASH_MESSAGE
+        return messages
 
 
 def repo_settings(lock_path=LOCK):
@@ -207,7 +211,10 @@ def is_test(path):
 
 def is_checked(path, settings):
     """Whether the check reads a file: code, or any file at all in a repo that refuses dashes."""
-    return bool(path.endswith(SUFFIXES) or settings.refused_dashes) and not is_excluded(path, settings.excludes)
+    if is_excluded(path, settings.excludes):
+        return False
+    refuses_dashes = bool(settings.message_by_dash)
+    return refuses_dashes or path.endswith(SUFFIXES)
 
 
 def is_text_file(path):
@@ -249,12 +256,12 @@ def changed_lines(base, files, settings):
         elif path and (hunk := _HUNK.match(line)):
             start, count = int(hunk.group(1)), int(hunk.group(2) or 1)
             changed.setdefault(path, set()).update(range(start, start + count))
+    whole_file = {}
     for path in untracked(files):
         if is_checked(path, settings) and is_text_file(path):
-            changed[path] = set(range(1, len(read_source(path).split("\n")) + 1))
-    return {
-        path: lines for path, lines in changed.items() if lines and is_checked(path, settings) and is_text_file(path)
-    }
+            whole_file[path] = set(range(1, len(read_source(path).split("\n")) + 1))
+    edited = {path: lines for path, lines in changed.items() if is_checked(path, settings) and is_text_file(path)}
+    return edited | whole_file
 
 
 def changed_scripts(base, files, excludes):
@@ -342,8 +349,8 @@ def comment_findings(number, comment, issue=_ISSUE):
     return found
 
 
-def is_own_attribute(node):
-    """Whether a node sets an attribute on `self` or `cls`. Another object's names aren't this code's to choose."""
+def sets_own_attribute(node):
+    """Whether a node sets an attribute on `self` or `cls`. Another object's names may be someone else's."""
     return (
         isinstance(node, ast.Attribute)
         and isinstance(node.ctx, ast.Store)
@@ -356,7 +363,7 @@ def python_declared(node):
     """The name a node makes up and what a finding calls it, or (None, None) for any other node."""
     if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
         return node.id, "name"
-    if is_own_attribute(node):
+    if sets_own_attribute(node):
         return node.attr, "attribute name"
     if isinstance(node, ast.arg):
         return node.arg, "parameter"
@@ -737,9 +744,9 @@ def html_findings(source, allowed):
     return found + page_comment_findings(page_comment_lines(source))
 
 
-def dash_findings(source, refused_dashes):
+def dash_findings(source, message_by_dash):
     numbered = list(enumerate(source.split("\n"), 1))
-    return [(number, message) for dash, message in refused_dashes.items() for number, line in numbered if dash in line]
+    return [(number, message) for dash, message in message_by_dash.items() for number, line in numbered if dash in line]
 
 
 def findings_for(path, source, allowed):
@@ -882,7 +889,8 @@ def check(changed, settings):
     report = []
     for path, lines in sorted(changed.items()):
         source = read_source(path)
-        found = findings_for(path, source, settings.allowed) + dash_findings(source, settings.refused_dashes)
+        found = findings_for(path, source, settings.allowed) + dash_findings(source, settings.message_by_dash)
+        # A set, because an em dash in a comment is found both ways.
         report += [f"{path}:{line}: {message}" for line, message in sorted(set(found)) if line in lines]
     return report
 

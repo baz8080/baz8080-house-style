@@ -11,9 +11,9 @@
 # style changes the shared check for one repo. allow lists the short names the repo may use, such
 # as a framework's own (general 1). exclude lists the paths to skip, by how they start;
 # the edit hook leaves those alone too.
-# refuse_dashes = true refuses an em dash anywhere on a changed line of any text file. Without it,
-# only comments are checked for em dashes. refuse_en_dashes = true does the same for en dashes,
-# including one in a range of numbers, which writing.md allows.
+# refuse_dashes = true refuses em dashes on every changed line of any text file. Without it, only
+# comments are checked. refuse_en_dashes = true does the same for en dashes. That includes number
+# ranges, which writing.md allows.
 # github is the repo's name on GitHub when it differs from the key.
 # prettier holds options added to the shared .prettierrc.json.
 # dependabot adds to the shared .github/dependabot.yml, which watches GitHub Actions and the

@@ -141,9 +141,9 @@ otherwise be refactored away.
   characters, outside tests. It prints a note for a comment longer than three lines, a doc comment
   longer than eight, and two hyphens used as a dash in a comment. A note counts as a finding only
   when the check is run on named files, which is how the edit hook runs it. The list of repos can
-  turn on two more checks for a repo: no em dashes, and no en dashes, on any changed line of any text
-  file. It also runs shellcheck on each shell script the branch changes (practice.md, Shell
-  scripts). It exits 1 on findings and 2 when it could not look. Base:
+  turn on two more checks for a repo: no em dashes and no en dashes. They cover every changed line in
+  every text file. The check also runs shellcheck on each shell script the branch changes
+  (practice.md, Shell scripts). It exits 1 on findings and 2 when it could not look. Base:
   `--base HEAD^1` (the merge's first parent) in a PR's CI run, else the merge-base with the newer
   of `main` and `origin/main`. Every repo's CI runs it. A name a repo may use on purpose (a
   framework's short name) is allowed in the house-style repo's list of repos, not in the code.
