@@ -109,7 +109,7 @@ _BACKTICKED = re.compile(r"`[^`]*`")
 TWO_HYPHENS_NOTE = "two hyphens used as a dash: use a spaced hyphen, or backticks if it's a command"
 DASH_MESSAGE = "em dash: the house dash is a spaced hyphen"
 EN_DASH_MESSAGE = "en dash: this repo uses a plain hyphen, in a range of numbers too"
-# Each dash a repo can refuse: the setting that turns it on, the dash and what to say about it.
+# The dashes a repo can refuse. Each has its setting, the character and the message to print.
 DASH_SETTINGS = {
     "refuse_dashes": (EM_DASH, DASH_MESSAGE),
     "refuse_en_dashes": (EN_DASH, EN_DASH_MESSAGE),
@@ -173,7 +173,7 @@ def ref_exists(ref):
 class Settings(NamedTuple):
     allowed: frozenset
     excludes: tuple
-    # What to say about each dash this repo refuses anywhere on a changed line. Empty when it refuses none.
+    # The message for each dash this repo refuses. Empty if it refuses none.
     message_by_dash: dict
     own_check: str
 
