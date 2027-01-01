@@ -125,12 +125,12 @@ otherwise be refactored away.
 - A move or rename PR says how it was proved safe: an AST comparison before and after (with
   names blanked for a rename, per statement for a move), then the affected test suites, with any
   data checkout the repo's CLAUDE.md says they need.
-- Neither proof catches a wrong name. A rename PR lists each old name with its new one. Before the
-  PR is ready, read each new name against the line that gives it its value: `for conn in COLUMNS`
-  passes every test, but `conn` holds a column.
-- Some repos hold a copy of another repo's code. Each one's `docs/code-style.md` lists the files and
-  the other repo. When you fix a bug in one copy, look for it in the other. If it's there too, open an
-  issue in that repo.
+- Neither check catches a wrong name. List each old name with its new one in a rename PR. Before the
+  PR is ready, read each new name against the line that sets it. `for conn in COLUMNS` passes every
+  test, but `conn` holds a column.
+- Some repos hold a copy of another repo's code. The `docs/code-style.md` in each repo lists the
+  files and the other repo. When you fix a bug in one copy, look for it in the other. If it's there
+  too, open an issue in that repo.
 - Formatting-only commits go in `.git-blame-ignore-revs`. Run
   `git config blame.ignoreRevsFile .git-blame-ignore-revs` once per clone so `git blame` skips them.
 
