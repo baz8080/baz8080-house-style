@@ -109,6 +109,11 @@ _BACKTICKED = re.compile(r"`[^`]*`")
 TWO_HYPHENS_NOTE = "two hyphens used as a dash: use a spaced hyphen, or backticks if it's a command"
 DASH_MESSAGE = "em dash: the house dash is a spaced hyphen"
 EN_DASH_MESSAGE = "en dash: this repo uses a plain hyphen, in a range of numbers too"
+# Each dash a repo can refuse: the setting that turns it on, the dash and what to say about it.
+DASH_SETTINGS = {
+    "refuse_dashes": (EM_DASH, DASH_MESSAGE),
+    "refuse_en_dashes": (EN_DASH, EN_DASH_MESSAGE),
+}
 # git calls a file binary if it finds a zero byte in this many bytes from the start.
 BINARY_SNIFF_BYTES = 8000
 ISSUE_MESSAGE = "comment cites an issue or PR; that belongs in the commit message"
@@ -142,7 +147,8 @@ class CannotLook(Exception):
 
 
 def git(*args):
-    result = subprocess.run(["git", *args], capture_output=True, text=True)
+    # A diff can quote a text file that isn't UTF-8.
+    result = subprocess.run(["git", *args], capture_output=True, encoding="utf-8", errors="replace")
     if result.returncode != 0:
         raise CannotLook(f"git {' '.join(args)}: {result.stderr.strip()}")
     return result.stdout
@@ -167,19 +173,9 @@ def ref_exists(ref):
 class Settings(NamedTuple):
     allowed: frozenset
     excludes: tuple
-    refuse_dashes: bool
-    refuse_en_dashes: bool
+    # What to say about each dash this repo refuses anywhere on a changed line. Empty when it refuses none.
+    message_by_dash: dict
     own_check: str
-
-    @property
-    def message_by_dash(self):
-        """What to say about each dash this repo refuses anywhere on a changed line. Empty when it refuses none."""
-        messages = {}
-        if self.refuse_dashes:
-            messages[EM_DASH] = DASH_MESSAGE
-        if self.refuse_en_dashes:
-            messages[EN_DASH] = EN_DASH_MESSAGE
-        return messages
 
 
 def repo_settings(lock_path=LOCK):
@@ -189,8 +185,7 @@ def repo_settings(lock_path=LOCK):
     return Settings(
         allowed=frozenset(style.get("allow", [])),
         excludes=tuple(style.get("exclude", [])),
-        refuse_dashes=style.get("refuse_dashes", False),
-        refuse_en_dashes=style.get("refuse_en_dashes", False),
+        message_by_dash=dict(dash for setting, dash in DASH_SETTINGS.items() if style.get(setting)),
         own_check=lock.get("style_check") or "",
     )
 
@@ -747,8 +742,12 @@ def html_findings(source, allowed):
 
 
 def dash_findings(source, message_by_dash):
-    numbered = list(enumerate(source.split("\n"), 1))
-    return [(number, message) for dash, message in message_by_dash.items() for number, line in numbered if dash in line]
+    return [
+        (number, message)
+        for number, line in enumerate(source.split("\n"), 1)
+        for dash, message in message_by_dash.items()
+        if dash in line
+    ]
 
 
 def findings_for(path, source, allowed):

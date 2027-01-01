@@ -415,14 +415,10 @@ class ChangedLinesTest(unittest.TestCase):
         self.assertEqual(self.run_check().returncode, 0)
 
     def test_a_repo_that_refuses_dashes_everywhere_reads_strings_and_markdown_too(self):
-        script = self.repo / ".house" / "style_check.py"
-        script.parent.mkdir()
-        shutil.copy(HUB / "tools" / "style_check.py", script)
         (self.repo / "notes.md").write_text("Fine \u2014 or not\n")
         (self.repo / "page.py").write_text('title = "Outages \u2014 today"\n')
-        self.assertEqual(self.run_check(script=script).returncode, 0)
-        (script.parent / "lock.json").write_text('{"style": {"refuse_dashes": true}}')
-        result = self.run_check(script=script)
+        self.assertEqual(self.check_with_style({}).returncode, 0)
+        result = self.check_with_style({"refuse_dashes": True})
         self.assertEqual(result.returncode, 1)
         self.assertIn("notes.md:1", result.stderr)
         self.assertIn("page.py:1", result.stderr)
@@ -447,6 +443,16 @@ class ChangedLinesTest(unittest.TestCase):
         self.assertIn("LICENSE:2: em dash", result.stderr)
         self.assertNotIn("photo.png", result.stderr)
         self.assertNotIn("feed.json", result.stderr)
+
+    def test_a_committed_text_file_that_is_not_utf8_is_read(self):
+        (self.repo / "LICENSE").write_bytes(b"\xff latin\n")
+        self.git("add", "LICENSE")
+        self.git("commit", "-q", "-m", "licence")
+        self.git("branch", "-f", "main")
+        (self.repo / "LICENSE").write_bytes(b"\xfe latin\none " + "\u2014".encode() + b" two\n")
+        result = self.check_with_style({"refuse_dashes": True})
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("LICENSE:2: em dash", result.stderr)
 
     def test_en_dashes_have_their_own_setting_and_old_lines_are_left_alone(self):
         (self.repo / "notes.md").write_text("Old 2019\u20132024\n")
