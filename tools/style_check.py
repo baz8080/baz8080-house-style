@@ -225,6 +225,10 @@ def is_text_file(path):
         return b"\0" not in file.read(BINARY_SNIFF_BYTES)
 
 
+def is_read(path, settings):
+    return is_checked(path, settings) and is_text_file(path)
+
+
 def read_source(path):
     """A file's text. Only code must be UTF-8: another text file may be in any encoding."""
     return Path(path).read_text(encoding="utf-8", errors="strict" if path.endswith(SUFFIXES) else "replace")
@@ -256,12 +260,10 @@ def changed_lines(base, files, settings):
         elif path and (hunk := _HUNK.match(line)):
             start, count = int(hunk.group(1)), int(hunk.group(2) or 1)
             changed.setdefault(path, set()).update(range(start, start + count))
-    whole_file = {}
-    for path in untracked(files):
-        if is_checked(path, settings) and is_text_file(path):
-            whole_file[path] = set(range(1, len(read_source(path).split("\n")) + 1))
-    edited = {path: lines for path, lines in changed.items() if is_checked(path, settings) and is_text_file(path)}
-    return edited | whole_file
+    # A file the branch only cut lines from has no line to judge.
+    edited = {path: lines for path, lines in changed.items() if lines and is_read(path, settings)}
+    new_files = [path for path in untracked(files) if is_read(path, settings)]
+    return edited | {path: set(range(1, read_source(path).count("\n") + 2)) for path in new_files}
 
 
 def changed_scripts(base, files, excludes):
