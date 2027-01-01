@@ -126,8 +126,8 @@ otherwise be refactored away.
   names blanked for a rename, per statement for a move), then the affected test suites, with any
   data checkout the repo's CLAUDE.md says they need.
 - Neither check catches a wrong name. List each old name with its new one in a rename PR. Before the
-  PR is ready, read each new name against the line that sets it. `for conn in COLUMNS` passes every
-  test, but `conn` holds a column.
+  PR is ready, check each new name against the line that sets it, and make sure it says what the value
+  is. `for conn in COLUMNS` passes every test, but `conn` holds a column.
 - Some repos hold a copy of another repo's code. The `docs/code-style.md` in each repo lists the
   files and the other repo. When you fix a bug in one copy, look for it in the other. If it's there
   too, open an issue in that repo.
