@@ -133,10 +133,13 @@ class SyncTest(unittest.TestCase):
         self.assertIn("style check is `python3 .house/style_check.py`", (self.target / ".house/CLAUDE.md").read_text())
 
     def test_the_shared_style_check_and_its_settings_reach_the_repo(self):
-        self.sync(PYTHON_REPO | {"style": {"allow": ["c"], "exclude": ["spike/"]}})
+        self.sync(PYTHON_REPO | {"style": {"allow": ["c"], "exclude": ["spike/"], "refuse_en_dashes": True}})
         self.assertTrue((self.target / ".house/style_check.py").exists())
         lock = json.loads((self.target / ".house/lock.json").read_text())
-        self.assertEqual(lock["style"], {"allow": ["c"], "exclude": ["spike/"], "refuse_dashes": False})
+        self.assertEqual(
+            lock["style"],
+            {"allow": ["c"], "exclude": ["spike/"], "refuse_dashes": False, "refuse_en_dashes": True},
+        )
         self.assertEqual(lock["style_check"], "uv run check")
         self.assertIn("python3 .house/style_check.py", (self.target / ".house/CLAUDE.md").read_text())
 
@@ -154,6 +157,7 @@ class SyncTest(unittest.TestCase):
             'exclude = [""]',
             'skip = ["c"]',
             'refuse_dashes = "yes"',
+            "refuse_en_dashes = 1",
         ):
             with self.subTest(style=style):
                 repos.write_text(f'[repos.demo]\nlanguages = ["python"]\nstyle = {{ {style} }}\n')
@@ -381,6 +385,34 @@ class VerifyTest(unittest.TestCase):
         self.assertIn("ruff line-length", result.stdout)
         self.assertIn("ruff lint.select", result.stdout)
         self.assertIn("ruff lint.extend-ignore", result.stdout)
+
+    def verify_ci(self, top_level, runs_on, name="ci.yml"):
+        workflow = self.target / ".github" / "workflows" / name
+        workflow.parent.mkdir(parents=True, exist_ok=True)
+        workflow.write_text(f"name: CI\n\n{top_level}\njobs:\n  test:\n    runs-on: {runs_on}\n")
+        return run_verify(self.target)
+
+    def test_ci_with_read_permissions_and_a_movable_runner_passes(self):
+        read_only = "permissions:\n  contents: read # never write\n"
+        for runs_on in ("${{ vars.CI_RUNNER || 'ubuntu-latest' }}", "nas", ">-\n      ${{ vars.CI_RUNNER }}"):
+            result = self.verify_ci(read_only, runs_on)
+            self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_ci_without_top_level_permissions_or_with_write_ones_fails(self):
+        runner = "${{ vars.CI_RUNNER || 'ubuntu-latest' }}"
+        self.assertIn("no permissions at the top level", self.verify_ci("", runner).stdout)
+        in_the_job = self.verify_ci("", f"{runner}\n    permissions:\n      contents: read")
+        self.assertIn("no permissions at the top level", in_the_job.stdout)
+        can_write = "permissions:\n  contents: read\n  issues: write\n"
+        self.assertIn("permissions can write", self.verify_ci(can_write, runner).stdout)
+
+    def test_ci_that_names_githubs_runner_fails_under_either_file_name(self):
+        read_only = "permissions:\n  contents: read\n"
+        for name in ("ci.yml", "tests.yml"):
+            for runs_on in ("ubuntu-latest", '"ubuntu-24.04"', "[ubuntu-latest]"):
+                result = self.verify_ci(read_only, runs_on, name)
+                self.assertEqual(result.returncode, 1, runs_on)
+                self.assertIn(f"{name}: a job names GitHub's runner", result.stdout)
 
     def test_dot_ruff_toml_wins_as_it_does_for_ruff(self):
         (self.target / ".ruff.toml").write_text("line-length = 80\n")

@@ -6,10 +6,10 @@
 
 Reads Python, JavaScript, TypeScript, Kotlin, a page's inline scripts, and the comments in HTML and
 CSS. Only lines the branch adds or changes are judged, so existing code never fails it, and an
-untracked file counts whole. A shell script the branch changes is run through shellcheck whole
-(practice.md, Shell scripts). A long comment or docstring, or two hyphens used as a dash in a
-comment, gets a note. A note is printed. It counts as a finding only when the check is run on named
-files, which is how the edit hook runs it.
+untracked file counts whole. In a repo that refuses dashes, every text file is read for them. A
+shell script the branch changes is run through shellcheck whole (practice.md, Shell scripts). A long
+comment or docstring, or two hyphens used as a dash in a comment, gets a note. A note is printed. It
+counts as a finding only when the check is run on named files, which is how the edit hook runs it.
 Exits 0 clean, 1 with findings, 2 when it could not look. A repo's
 extra allowed names, excluded paths and dash rule come from .house/lock.json, written from the
 house-style repo's list of repos. Copied here from the house-style repo, which is where any change
@@ -36,8 +36,6 @@ KOTLIN = (".kt", ".kts")
 HTML = (".html",)
 CSS = (".css",)
 SUFFIXES = PYTHON + JAVASCRIPT + KOTLIN + HTML + CSS
-# Checked only for em dashes, and only in a repo that refuses them everywhere.
-PROSE = (".md", ".sh")
 # We don't fix third-party or generated code, and fixtures stay as recorded.
 # Gradle writes gradlew.
 EXCLUDED_PARTS = ("vendor", "node_modules", ".house", "gradlew", "fixtures")
@@ -104,11 +102,15 @@ _ARGUMENT_TAG = re.compile(
     r"|(?:Args|Arguments|Returns|Yields|Raises):$"
 )
 EM_DASH = "\u2014"
+EN_DASH = "\u2013"
 # A dash has a word before it, so `# -- Rows` isn't one. It has no flag after it, so `npm test -- --watch` isn't one.
 _TWO_HYPHENS = re.compile(r"[\s*/#<!-]*[^\s*/#<!-].*\s--(?=\s+[^\s-]|\s*$)")
 _BACKTICKED = re.compile(r"`[^`]*`")
 TWO_HYPHENS_NOTE = "two hyphens used as a dash: use a spaced hyphen, or backticks if it's a command"
 DASH_MESSAGE = "em dash: the house dash is a spaced hyphen"
+EN_DASH_MESSAGE = "en dash: this repo uses a plain hyphen, in a range of numbers too"
+# git calls a file binary when there is a zero byte this near its start.
+BINARY_SNIFF_BYTES = 8000
 ISSUE_MESSAGE = "comment cites an issue or PR; that belongs in the commit message"
 PERSON_DATE_MESSAGE = "comment names a person and a date; that belongs in the commit message"
 
@@ -166,7 +168,14 @@ class Settings(NamedTuple):
     allowed: frozenset
     excludes: tuple
     refuse_dashes: bool
+    refuse_en_dashes: bool
     own_check: str
+
+    @property
+    def refused_dashes(self):
+        """The message for each dash this repo refuses anywhere on a changed line, by the dash."""
+        refused = {EM_DASH: DASH_MESSAGE} if self.refuse_dashes else {}
+        return refused | ({EN_DASH: EN_DASH_MESSAGE} if self.refuse_en_dashes else {})
 
 
 def repo_settings(lock_path=LOCK):
@@ -177,6 +186,7 @@ def repo_settings(lock_path=LOCK):
         allowed=frozenset(style.get("allow", [])),
         excludes=tuple(style.get("exclude", [])),
         refuse_dashes=style.get("refuse_dashes", False),
+        refuse_en_dashes=style.get("refuse_en_dashes", False),
         own_check=lock.get("style_check") or "",
     )
 
@@ -195,8 +205,22 @@ def is_test(path):
     return any(part in TEST_FOLDERS for part in file.parts) or ".test." in file.name or ".spec." in file.name
 
 
-def is_checked(path, excludes):
-    return path.endswith(SUFFIXES + PROSE) and not is_excluded(path, excludes)
+def is_checked(path, settings):
+    """Whether the check reads a file: code, or any file at all in a repo that refuses dashes."""
+    return bool(path.endswith(SUFFIXES) or settings.refused_dashes) and not is_excluded(path, settings.excludes)
+
+
+def is_text_file(path):
+    """Whether path is a file git would call text. A submodule is a folder, so it isn't one."""
+    if not Path(path).is_file():
+        return False
+    with open(path, "rb") as file:
+        return b"\0" not in file.read(BINARY_SNIFF_BYTES)
+
+
+def read_source(path):
+    """A file's text. Only code must be UTF-8: another text file may be in any encoding."""
+    return Path(path).read_text(encoding="utf-8", errors="strict" if path.endswith(SUFFIXES) else "replace")
 
 
 def is_script(path, excludes):
@@ -215,7 +239,7 @@ def untracked(files):
     return git("ls-files", "--others", "--exclude-standard", "--", *files).splitlines()
 
 
-def changed_lines(base, files, excludes):
+def changed_lines(base, files, settings):
     """{path: {line numbers added or changed}}, an untracked file counted whole."""
     diff = git("diff", "-U0", "--no-color", "--no-ext-diff", base, "--", *files)
     changed, path = {}, None
@@ -226,11 +250,11 @@ def changed_lines(base, files, excludes):
             start, count = int(hunk.group(1)), int(hunk.group(2) or 1)
             changed.setdefault(path, set()).update(range(start, start + count))
     for path in untracked(files):
-        if not is_checked(path, excludes):
-            continue
-        with open(path, encoding="utf-8") as file:
-            changed[path] = set(range(1, sum(1 for _ in file) + 1))
-    return {path: lines for path, lines in changed.items() if lines and is_checked(path, excludes)}
+        if is_checked(path, settings) and is_text_file(path):
+            changed[path] = set(range(1, len(read_source(path).split("\n")) + 1))
+    return {
+        path: lines for path, lines in changed.items() if lines and is_checked(path, settings) and is_text_file(path)
+    }
 
 
 def changed_scripts(base, files, excludes):
@@ -318,10 +342,22 @@ def comment_findings(number, comment, issue=_ISSUE):
     return found
 
 
+def is_own_attribute(node):
+    """Whether a node sets an attribute on `self` or `cls`. Another object's names aren't this code's to choose."""
+    return (
+        isinstance(node, ast.Attribute)
+        and isinstance(node.ctx, ast.Store)
+        and isinstance(node.value, ast.Name)
+        and node.value.id in ("self", "cls")
+    )
+
+
 def python_declared(node):
     """The name a node makes up and what a finding calls it, or (None, None) for any other node."""
     if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
         return node.id, "name"
+    if is_own_attribute(node):
+        return node.attr, "attribute name"
     if isinstance(node, ast.arg):
         return node.arg, "parameter"
     if isinstance(node, ast.ExceptHandler) and node.name:
@@ -701,12 +737,13 @@ def html_findings(source, allowed):
     return found + page_comment_findings(page_comment_lines(source))
 
 
-def dash_findings(source):
-    return [(number, DASH_MESSAGE) for number, line in enumerate(source.split("\n"), 1) if EM_DASH in line]
+def dash_findings(source, refused_dashes):
+    numbered = list(enumerate(source.split("\n"), 1))
+    return [(number, message) for dash, message in refused_dashes.items() for number, line in numbered if dash in line]
 
 
 def findings_for(path, source, allowed):
-    if path.endswith(PROSE):
+    if not path.endswith(SUFFIXES):
         return []
     allowed = allowed | coordinate_pairs(source)
     if path.endswith(PYTHON):
@@ -841,13 +878,11 @@ def comment_notes(changed):
     return notes
 
 
-def check(changed, allowed, refuse_dashes=False):
+def check(changed, settings):
     report = []
     for path, lines in sorted(changed.items()):
-        source = Path(path).read_text(encoding="utf-8")
-        found = findings_for(path, source, allowed)
-        if refuse_dashes:
-            found += dash_findings(source)
+        source = read_source(path)
+        found = findings_for(path, source, settings.allowed) + dash_findings(source, settings.refused_dashes)
         report += [f"{path}:{line}: {message}" for line, message in sorted(set(found)) if line in lines]
     return report
 
@@ -866,8 +901,8 @@ def main(argv):
         os.chdir(top)
         settings = repo_settings()
         base = args.base or default_base()
-        changed = changed_lines(base, files, settings.excludes)
-        report = check(changed, settings.allowed, settings.refuse_dashes)
+        changed = changed_lines(base, files, settings)
+        report = check(changed, settings)
         report += shell_findings(changed_scripts(base, files, settings.excludes))
         notes = comment_notes(changed)
     except CannotLook as error:

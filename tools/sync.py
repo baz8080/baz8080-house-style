@@ -27,6 +27,7 @@ from pathlib import Path
 HUB = Path(__file__).resolve().parents[1]
 OWNER = "baz8080"
 HUB_REPO = f"{OWNER}/baz8080-house-style"
+DASH_SETTINGS = ("refuse_dashes", "refuse_en_dashes")
 LANGUAGES = ("python", "kotlin", "java", "javascript", "html-css")
 # Pages only some repos need, chosen in repos.toml: models.md for repos that call a model, sites.md for
 # repos with a public site.
@@ -83,7 +84,7 @@ def load_repos(repos_path):
         if not style_is_valid(style):
             raise SystemExit(
                 f"repos.toml: {name} style takes allow (names of one or two letters), exclude (paths)"
-                " and refuse_dashes (true or false)"
+                ", and refuse_dashes and refuse_en_dashes (true or false)"
             )
         unknown = set(settings.get("pages", [])) - set(PAGES)
         if unknown:
@@ -95,13 +96,13 @@ def load_repos(repos_path):
 
 
 def style_is_valid(style):
-    if not isinstance(style, dict) or set(style) - {"allow", "exclude", "refuse_dashes"}:
+    if not isinstance(style, dict) or set(style) - {"allow", "exclude", *DASH_SETTINGS}:
         return False
     allow, exclude = style.get("allow", []), style.get("exclude", [])
     # A string would pass the item checks as a list of its characters, and exclude half the repo.
     if not isinstance(allow, list) or not isinstance(exclude, list):
         return False
-    if not isinstance(style.get("refuse_dashes", False), bool):
+    if not all(isinstance(style.get(key, False), bool) for key in DASH_SETTINGS):
         return False
     are_short = all(isinstance(short, str) and len(short) in (1, 2) for short in allow)
     return are_short and all(isinstance(prefix, str) and prefix for prefix in exclude)
@@ -294,7 +295,7 @@ def style_settings(settings):
     return {
         "allow": sorted(style.get("allow", [])),
         "exclude": sorted(style.get("exclude", [])),
-        "refuse_dashes": style.get("refuse_dashes", False),
+        **{key: style.get(key, False) for key in DASH_SETTINGS},
     }
 
 

@@ -1,6 +1,6 @@
 """Check that this repo's house-style files are as the house-style repo wrote them.
 
-    python3 .house/verify.py             # the managed files, CLAUDE.md's block, the edit hook, the ruff settings
+    python3 .house/verify.py             # the managed files, CLAUDE.md's block, the edit hook, the ruff and CI settings
     python3 .house/verify.py --pr-body   # the PR description (from $PR_BODY) has its sections
 
 Exits 1 on findings and 2 when it could not look. Copied here from the house-style repo, which
@@ -19,6 +19,12 @@ REPO = Path(__file__).resolve().parents[1]
 LOCK = REPO / ".house" / "lock.json"
 CLAUDE_IMPORT = "@.house/CLAUDE.md"
 CLAUDE_SETTINGS = ".claude/settings.json"
+# The repo's own CI, under either name the repos use. A release or scheduled workflow sets its own.
+CI_WORKFLOWS = ("ci.yml", "tests.yml")
+# The top-level `permissions:` and the indented lines under it.
+_PERMISSIONS = re.compile(r"^permissions:.*(?:\n[ \t]+.*)*", re.MULTILINE)
+_COMMENT = re.compile(r"#.*")
+_GITHUB_RUNNER = re.compile(r"^\s+runs-on:\s*\[?\s*[\"']?ubuntu-", re.MULTILINE)
 RUFF_SETTINGS_OWNED_BY_HUB = ("line-length", "select", "extend-select", "ignore", "extend-ignore")
 WHERE_TO_LOOK = "## Where to look"
 PR_BODY_SECTIONS = {
@@ -114,6 +120,26 @@ def ruff_findings():
         for key in RUFF_SETTINGS_OWNED_BY_HUB:
             if key in section:
                 findings.append(f"{path.name}: ruff {prefix}{key} is set here; it belongs to the hub")
+    return findings
+
+
+def ci_workflow_findings():
+    """What the repo's own CI breaks of pull-requests.md, The repo's CI: its permissions and where it runs."""
+    findings = []
+    for name in CI_WORKFLOWS:
+        path = REPO / ".github" / "workflows" / name
+        if not path.exists():
+            continue
+        workflow = _COMMENT.sub("", path.read_text(encoding="utf-8"))
+        permissions = _PERMISSIONS.search(workflow)
+        if permissions is None:
+            findings.append(f"{name}: no permissions at the top level: add `permissions: contents: read`")
+        elif "write" in permissions.group(0):
+            findings.append(f"{name}: the top-level permissions can write: give write access to the job that needs it")
+        if _GITHUB_RUNNER.search(workflow):
+            findings.append(
+                f"{name}: a job names GitHub's runner: use runs-on: ${{{{ vars.CI_RUNNER || 'ubuntu-latest' }}}}"
+            )
     return findings
 
 
@@ -217,7 +243,7 @@ def main():
     # is a bug in a check, and shows as a traceback.
     try:
         findings = managed_file_findings(managed_hashes) + claude_md_findings()
-        findings += edit_hook_findings(lock.get("edit_hook"))
+        findings += edit_hook_findings(lock.get("edit_hook")) + ci_workflow_findings()
         if "python" in languages:
             findings += ruff_findings()
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, tomllib.TOMLDecodeError) as error:
@@ -225,8 +251,9 @@ def main():
         return 2
     return report(
         findings,
-        f"These files come from {hub}. Change them there; a sync PR brings the change here. "
-        "Repo-only rules go in docs/code-style.md and this repo's own CLAUDE.md.",
+        f"The house files come from {hub}. Change them there; a sync PR brings the change here. "
+        "Repo-only rules go in docs/code-style.md and this repo's own CLAUDE.md. "
+        "The CI rules are in .house/workflow/pull-requests.md, The repo's CI.",
     )
 
 

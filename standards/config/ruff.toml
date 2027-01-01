@@ -11,4 +11,5 @@ exclude = ["*.md"]
 
 [lint]
 # Pycodestyle errors, pyflakes, import order, bugbear, comprehensions and pyupgrade.
-select = ["E", "F", "I", "B", "C4", "UP"]
+# RET504 refuses a name that is only there to be returned on the next line.
+select = ["E", "F", "I", "B", "C4", "UP", "RET504"]
