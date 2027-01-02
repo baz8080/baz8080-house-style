@@ -42,7 +42,9 @@ every repo goes to the house-style repo instead.
    written inside another reads the outer one's names, and the reader has to go and find them.
    Keep a function written inside another to a few lines. A longer one moves to the top of the file
    and takes what it needs as arguments. A function whose job is to build other functions does
-   nothing but wire them together. It fits a screen too.
+   nothing but wire them together. It fits a screen too. **A function returns what it made.** Don't
+   hand it a list or a dict to fill in: the call doesn't show that it changes. A method may change its
+   own object.
 5. **One thing per line.** The formatter owns layout. Don't pack logic into one long expression
    to keep it short; a few named steps read better. A conditional expression goes one level deep
    at most. Don't put an `and` (`&&`) in either of its two results. If you need one, write a
@@ -123,6 +125,12 @@ otherwise be refactored away.
 - A move or rename PR says how it was proved safe: an AST comparison before and after (with
   names blanked for a rename, per statement for a move), then the affected test suites, with any
   data checkout the repo's CLAUDE.md says they need.
+- Neither check catches a wrong name. List each old name with its new one in a rename PR. Before the
+  PR is ready, check each new name against the line that sets it, and make sure it says what the value
+  is. `for conn in COLUMNS` passes every test, but `conn` holds a column.
+- Some repos hold a copy of another repo's code. The `docs/code-style.md` in each repo lists the
+  files and the other repo. When you fix a bug in one copy, look for it in the other. If it's there
+  too, open an issue in that repo.
 - Formatting-only commits go in `.git-blame-ignore-revs`. Run
   `git config blame.ignoreRevsFile .git-blame-ignore-revs` once per clone so `git blame` skips them.
 
