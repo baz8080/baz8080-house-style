@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import subprocess
@@ -46,6 +47,15 @@ class PythonTest(unittest.TestCase):
                     pass
         """)
         self.assertEqual(names(found), ["a", "e", "f", "n"])
+
+    def test_an_attribute_set_on_self_or_cls_is_a_name_but_another_objects_is_not(self):
+        found = python("""
+            def reset(self, cls, axes):
+                self.g, self.graph = 1, 2
+                cls.fx = self.did_reset = 3
+                axes.q = self.q.total = self.r
+        """)
+        self.assertEqual(names(found), ["did_reset", "fx", "g"])
 
     def test_comprehensions_lambdas_counters_and_coordinates_are_allowed(self):
         found = python("""
@@ -405,17 +415,56 @@ class ChangedLinesTest(unittest.TestCase):
         self.assertEqual(self.run_check().returncode, 0)
 
     def test_a_repo_that_refuses_dashes_everywhere_reads_strings_and_markdown_too(self):
-        script = self.repo / ".house" / "style_check.py"
-        script.parent.mkdir()
-        shutil.copy(HUB / "tools" / "style_check.py", script)
         (self.repo / "notes.md").write_text("Fine \u2014 or not\n")
         (self.repo / "page.py").write_text('title = "Outages \u2014 today"\n')
-        self.assertEqual(self.run_check(script=script).returncode, 0)
-        (script.parent / "lock.json").write_text('{"style": {"refuse_dashes": true}}')
-        result = self.run_check(script=script)
+        self.assertEqual(self.check_with_style({}).returncode, 0)
+        result = self.check_with_style({"refuse_dashes": True})
         self.assertEqual(result.returncode, 1)
         self.assertIn("notes.md:1", result.stderr)
         self.assertIn("page.py:1", result.stderr)
+
+    def check_with_style(self, style):
+        script = self.repo / ".house" / "style_check.py"
+        script.parent.mkdir(exist_ok=True)
+        shutil.copy(HUB / "tools" / "style_check.py", script)
+        (script.parent / "lock.json").write_text(json.dumps({"style": style}))
+        return self.run_check(script=script)
+
+    def test_refusing_dashes_reads_every_text_file_but_no_binary_or_recorded_one(self):
+        dash = "\u2014".encode()
+        (self.repo / "ci.yml").write_bytes(b"name: one " + dash + b" two\n")
+        (self.repo / "LICENSE").write_bytes(b"\xff latin\none " + dash + b" two\n")
+        (self.repo / "photo.png").write_bytes(b"\x89PNG\0" + dash)
+        (self.repo / "fixtures").mkdir()
+        (self.repo / "fixtures" / "feed.json").write_bytes(dash)
+        result = self.check_with_style({"refuse_dashes": True})
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("ci.yml:1: em dash", result.stderr)
+        self.assertIn("LICENSE:2: em dash", result.stderr)
+        self.assertNotIn("photo.png", result.stderr)
+        self.assertNotIn("feed.json", result.stderr)
+
+    def test_a_committed_text_file_that_is_not_utf8_is_read(self):
+        (self.repo / "LICENSE").write_bytes(b"\xff latin\n")
+        self.git("add", "LICENSE")
+        self.git("commit", "-q", "-m", "licence")
+        self.git("branch", "-f", "main")
+        (self.repo / "LICENSE").write_bytes(b"\xfe latin\none " + "\u2014".encode() + b" two\n")
+        result = self.check_with_style({"refuse_dashes": True})
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("LICENSE:2: em dash", result.stderr)
+
+    def test_en_dashes_have_their_own_setting_and_old_lines_are_left_alone(self):
+        (self.repo / "notes.md").write_text("Old 2019\u20132024\n")
+        self.git("add", "notes.md")
+        self.git("commit", "-q", "-m", "notes")
+        self.git("branch", "-f", "main")
+        (self.repo / "notes.md").write_text("Old 2019\u20132024\nNew 2025\u20132026\n")
+        self.assertEqual(self.check_with_style({"refuse_dashes": True}).returncode, 0)
+        result = self.check_with_style({"refuse_en_dashes": True})
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("notes.md:2: en dash", result.stderr)
+        self.assertNotIn("notes.md:1", result.stderr)
 
     def test_a_clean_branch_passes(self):
         (self.repo / "old.py").write_text("x0 = 1\nn = 2\ntotal = 3\n")
