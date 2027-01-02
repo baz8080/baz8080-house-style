@@ -96,6 +96,8 @@ here.
   check on it. The sync adds it to `.claude/settings.json` and leaves the repo's other settings alone.
 - A scheduled workflow in a private repo (it holds the list of repos, some of them private) runs
   the sync and opens a PR in any repo that is behind. `repos.example.toml` shows the list's shape.
+- `tools/merge_sync_prs.py` merges those PRs in one go. It leaves any whose checks haven't passed. I
+  start it with a button in the same private repo.
 
 To bring a repo on for the first time, see [docs/onboarding.md](docs/onboarding.md).
 
