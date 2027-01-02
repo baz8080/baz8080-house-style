@@ -95,6 +95,10 @@ def load_repos(repos_path):
     return repos
 
 
+def owner_and_repo(name, settings):
+    return f"{OWNER}/{settings.get('github', name)}"
+
+
 def style_is_valid(style):
     if not isinstance(style, dict) or set(style) - {"allow", "exclude", *DASH_SETTINGS}:
         return False
@@ -386,7 +390,7 @@ def main():
         matrix = [
             {
                 "name": name,
-                "github": f"{OWNER}/{settings.get('github', name)}",
+                "github": owner_and_repo(name, settings),
                 "labels": ",".join(settings.get("sync_pr_labels", [])),
             }
             for name, settings in repos.items()
