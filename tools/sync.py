@@ -95,7 +95,7 @@ def load_repos(repos_path):
     return repos
 
 
-def github_name(name, settings):
+def owner_and_repo(name, settings):
     return f"{OWNER}/{settings.get('github', name)}"
 
 
@@ -390,7 +390,7 @@ def main():
         matrix = [
             {
                 "name": name,
-                "github": github_name(name, settings),
+                "github": owner_and_repo(name, settings),
                 "labels": ",".join(settings.get("sync_pr_labels", [])),
             }
             for name, settings in repos.items()
